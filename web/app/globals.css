@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #322D2A;
+  --color-ink2: #625B58;
+  --color-muted: #8A827E;
+  --color-line: #E7E4DD;
+  --color-sand: #ECE9E4;
+  --color-sand2: #F7F6F2;
+  --color-stone: #BFB8B5;
+  --color-night: #171717;
+  --color-signal: #D9531E;
+  --color-signal-ink: #B8441A;
+  --color-ok: #3E8E5E;
+  --font-sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html, body { background: #fff; color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+@layer components {
+.label { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.num { font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+}
+@keyframes fadein { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.fade { animation: fadein .35s ease both; }
