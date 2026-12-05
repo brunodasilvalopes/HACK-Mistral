@@ -175,8 +175,9 @@ plafond cumulé `AMONT_MISTRAL_BUDGET` (défaut 40 $, cumul lu dans `agent_outpu
 un run qui n'est pas une `proposal` — le refus `--refuse` reste permis — ou si le run a déjà une décision). En mode
 `--offline`, rien n'est stocké et la CLI ne propose donc pas de `approve`.
 
-Langfuse : API publique d'ingestion en HTTP (`POST {LANGFUSE_HOST}/api/public/ingestion`, auth Basic), le SDK
-étant classé DO_NOT_INSTALL. Sans les trois clés, traceur **no-op déclaré** ; `--dump-trace fichier.json` écrit
+Langfuse : OpenTelemetry en HTTP (`POST {LANGFUSE_HOST}/api/public/otel/v1/traces`, OTLP JSON, auth Basic) et scores
+par `POST /api/public/scores` ; l'ancienne API d'ingestion est coupée sur Langfuse Cloud depuis le 19 nov. 2026, et le SDK
+est classé DO_NOT_INSTALL. Sans les trois clés, traceur **no-op déclaré** ; `--dump-trace fichier.json` écrit
 le lot qui serait envoyé (secrets masqués par `redact`).
 
 Mesuré le 5 déc. 2026 vers 15:10 sur vps-ts (vrai ClickHouse, vrai Mistral, prévisions du backtest
@@ -198,9 +199,8 @@ proposition +1 ligne, second `approve` du même run refusé (code 2, « déjà d
 
 ## Limites (J3)
 
-- **Clés Langfuse absentes à 15:10** : rien n'a été envoyé à Langfuse ; le format du lot d'ingestion n'a pas été
-  validé par un vrai serveur (risque « API de Langfuse v5 » ouvert). Dès que les clés sont dans
-  `~/.config/amont/.env` de vps-ts, `amont ask` envoie le lot et affiche le lien de la trace.
+- **Langfuse branché à 15:25** : traces réelles acceptées par Langfuse Cloud (runs `ask-b263c7ec8f9b` et
+  `ask-1008462784ba` : 9 observations dont 2 générations Mistral avec coût, 7 scores `brier_h*`).
 - Pas d'utilisateur ClickHouse `amont_agent` dédié : la protection de l'agent `data` est le filtre `check_sql` plus
   le réglage `readonly=1` par requête (testé contre le vrai ClickHouse : INSERT et `url()` refusés).
 - Le seuil de fourchette (4 °C) et n ≥ 30 sont fixés sans holdout ; le `brier_h*` attaché est historique (cibles
@@ -235,7 +235,7 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
 - Le conteneur en service a été tiré par le tag `26.8` (version 26.8.55.16, poussée la veille) avant l'épinglage :
   le compose épingle désormais `26.8.41.14@sha256:4fcc05a5…` et publie aussi 9000 sur 127.0.0.1 ; il faut le
   relancer (sudo, sur `vps-ts`) pour que l'image en service soit celle épinglée.
-- Langfuse et Mistral : pas de clés au J1 ; le traçage est un no-op déclaré.
+- Langfuse et Mistral : pas de clés au J1 (branchés au J3, 15:25).
 
 ## Limites (J2)
 
@@ -244,7 +244,7 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
 - **Pas encore de comparaison avec et sans covariable** sur le backtest (promise dans DECISIONS) : le gain mesuré
   est celui de « Timestral-28M + air GFS » contre la persistance, pas celui de la covariable seule.
 - Seuil réglementaire jamais atteint : aucune preuve de détection à 28 °C.
-- Langfuse sans clés : le run et les scores `brier_<seuil>_h<h>` sont tracés dans le traceur no-op seulement.
+- Les scores de backtest sont dans ClickHouse ; Langfuse reçoit les runs d'agents (J3) avec leurs scores `brier_h*`.
 - La prévision tourne en Python sur vps-ts puis est insérée (repli 1.1), pas en UDF ClickHouse.
 - **Lignes antérieures au correctif d'alignement** (`created_at` < 2026-12-05 13:55 UTC, `run_kind` python ou
   backtest) : sorties Timestral décalées d'un jour (la prévision du jour D enregistrée pour D+1). Elles restent dans
