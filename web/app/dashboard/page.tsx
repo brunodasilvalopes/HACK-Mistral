@@ -268,45 +268,9 @@ export default function Dashboard() {
                     {([7, 10] as const).map((v) => <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)} className={`h-8 px-3.5 rounded-[7px] text-[13.5px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : ""}`} style={{ color: range === v ? C.ink : C.ink2 }}>{v} jours</button>)}
                   </div>
                 }>
-                  <div className="rounded-[14px] border p-4 md:p-5 overflow-x-auto" style={{ borderColor: C.line }}>
-                    <div className="relative grid gap-2.5 min-w-[640px]" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
-                      {(() => {
-                        const scale = Math.max(client.contract_price * 2, ...priceDays.map((x) => x.price));
-                        return priceDays.slice(0, range).map((d, i) => {
-                          const on = i === day;
-                          const h = (d.price / scale) * 100, hc = (client.contract_price / scale) * 100;
-                          const bar = d.lvl === 2 ? C.ink : d.lvl === 1 ? "#9C9C98" : "#DCDCD8";
-                          return (
-                            <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
-                              className="rise group rounded-[12px] border px-2.5 pt-3 pb-3 flex flex-col gap-2.5 text-left transition-all hover:border-[#BDBDB8]"
-                              style={{ animationDelay: `${160 + i * 30}ms`, borderColor: on ? C.ink : C.line, borderWidth: on ? 1.5 : 1, background: "#fff" }}>
-                              <span className="flex items-baseline justify-between gap-1">
-                                <span className="text-[13.5px]" style={{ fontWeight: on ? 600 : 500 }}>{shortDay(d.date)}</span>
-                                <span className="text-[11.5px] tabular" style={{ color: C.muted }}>{dm(d.date)}</span>
-                              </span>
-                              <span className="relative h-[72px] rounded-[6px]" style={{ background: C.soft }}>
-                                <span className="absolute inset-x-0 border-t border-dashed" style={{ bottom: `${hc}%`, borderColor: "#A9A9A5" }} />
-                                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[26%] rounded-t-[3px] bar-grow transition-all duration-500" style={{ height: `${h}%`, background: bar, animationDelay: `${200 + i * 40}ms` }} />
-                              </span>
-                              <span className="flex items-baseline gap-1">
-                                <span className="text-[17px] font-semibold tabular leading-none">{d.price}</span>
-                                <span className="text-[11.5px]" style={{ color: C.muted }}>€/MWh</span>
-                              </span>
-                              <span className="flex items-center gap-1.5 text-[11.5px]" style={{ color: d.lvl ? C.ink : C.muted }}>
-                                <span className="size-1.5 rounded-full" style={{ background: d.lvl === 2 ? C.ink : d.lvl === 1 ? "#9C9C98" : C.lime }} />{LEVEL[d.lvl].label}
-                              </span>
-                            </button>
-                          );
-                        });
-                      })()}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-4 text-[12px]" style={{ color: C.muted }}>
-                      <span className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed" style={{ borderColor: "#A9A9A5" }} />votre contrat · {client.contract_price} €/MWh</span>
-                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: C.lime }} />normal</span>
-                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: "#9C9C98" }} />élevé</span>
-                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: C.ink }} />très élevé : évitez d&apos;acheter</span>
-                    </div>
-                  </div>
+                  <PriceGlass days={priceDays.slice(0, range)} sel={Math.min(day, range - 1)} onSel={setSel} contract={client.contract_price}
+                    headline={calm ? ["Prix stables", "sur les prochains jours"] : firstExp && lastExp && firstExp.i !== lastExp.i
+                      ? ["Prix élevés", `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}`] : ["Prix élevé", frDateLong(peak.date)]} />
                   <p className="text-[13.5px] mt-3" style={{ color: C.ink2 }}>
                     <b>{shortDay(pd.date)} {dm(pd.date)}</b> · environ {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </p>
@@ -579,3 +543,61 @@ function Stat({ label, value, sub, accent = false }: { label: string; value: str
   );
 }
 
+/* Widget « verre dépoli » : phrase, prix du jour, bande floutée froid → chaud, coupure au jour choisi. */
+function PriceGlass({ days, sel, onSel, contract, headline }: {
+  days: { date: string; price: number; lvl: number }[]; sel: number; onSel: (i: number) => void; contract: number; headline: [string, string];
+}) {
+  const n = days.length;
+  const t = (p: number) => Math.min(1, Math.max(0, (p - contract) / (contract * 0.9)));
+  const mix = (a: number[], b: number[], k: number) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
+  const col = (p: number) => {
+    const k = t(p), cold = [222, 240, 246], warm = [238, 132, 92], hot = [255, 241, 160];
+    const c = k < 0.55 ? mix(cold, warm, k / 0.55) : mix(warm, hot, (k - 0.55) / 0.45);
+    return `rgb(${c.join(",")})`;
+  };
+  const x = (i: number) => ((i + 0.5) / n) * 100;
+  const seg = (from: number, to: number) => {
+    const stops = days.slice(from, to).map((d, j) => `${col(d.price)} ${((j + 0.5) / (to - from)) * 100}%`).join(", ");
+    return `linear-gradient(90deg, ${stops})`;
+  };
+  return (
+    <div className="relative rounded-[34px] overflow-hidden select-none">
+      <img src="/login.jpg" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110" style={{ filter: "blur(18px) saturate(.8)" }} />
+      <div className="absolute inset-0" style={{ background: "rgba(150,160,158,.55)" }} />
+      <div className="relative px-6 md:px-10 pt-8 pb-7 text-white overflow-x-auto">
+        <p className="text-[24px] md:text-[30px] font-medium leading-[1.15] tracking-[-0.015em] max-w-[640px]">
+          {headline[0]} <span className="inline-block size-[22px] md:size-[26px] rounded-full align-[-3px] mx-1" style={{ background: "rgba(235,246,248,.9)" }} /> {headline[1]}
+        </p>
+        <div className="min-w-[620px]">
+          <div className="h-px bg-white/35 mt-7" />
+          <div className="relative grid mt-5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {days.map((d, i) => (
+              <button key={d.date} onClick={() => onSel(i)} className="h-9 flex items-end justify-center tabular transition-all"
+                style={{ fontSize: i === sel ? 26 : 15, fontWeight: i === sel ? 500 : 400, opacity: i === sel ? 1 : 0.72 }}>
+                {d.price}<span style={{ fontSize: i === sel ? 15 : 11, marginLeft: 2 }}>€</span>
+              </button>
+            ))}
+          </div>
+          <div className="relative h-[120px] mt-1">
+            {sel > 0 && <div className="absolute top-1/2 -translate-y-1/2 h-[64px] rounded-full transition-all duration-500" style={{ left: 0, width: `calc(${x(sel)}% - 14px)`, background: seg(0, sel), filter: "blur(10px)" }} />}
+            <div className="absolute top-1/2 -translate-y-1/2 h-[64px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% + 14px)`, right: 0, background: seg(sel, n), filter: "blur(10px)" }} />
+            <div className="absolute top-1/2 -translate-y-1/2 size-[44px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% - 22px)`, background: `radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 70%)`, filter: "blur(4px)" }} />
+            <div className="absolute top-2 bottom-2 w-px bg-white/55 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
+            <div className="absolute top-1/2 h-px w-10 -translate-x-1/2 bg-white/45 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
+            <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+              {days.map((d, i) => <button key={d.date} onClick={() => onSel(i)} aria-label={`${d.date} · ${d.price} €/MWh`} className="h-full" />)}
+            </div>
+          </div>
+          <div className="h-px bg-white/35" />
+          <div className="grid mt-5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {days.map((d, i) => (
+              <button key={d.date} onClick={() => onSel(i)} className="text-center text-[15px] transition-opacity" style={{ opacity: i === sel ? 1 : 0.72, fontWeight: i === sel ? 500 : 400 }}>
+                {shortDay(d.date)} {new Date(d.date + "T12:00:00").getDate()}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
