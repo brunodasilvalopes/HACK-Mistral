@@ -1,19 +1,27 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import EnergyMap from "@/components/EnergyMap";
 import Agent, { Spotlight, type Step } from "@/components/Agent";
-import { CountUp, Icon, LogoMark, Menu } from "@/components/kit";
-import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
+import { Icon, LogoMark, Menu, Select, type IconName } from "@/components/kit";
+import { getRun, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
-import { deg, dotDate, eur, frDate, frDateLong, now, pct } from "@/lib/format";
+import { deg, eur, frDate, frDateLong, now, pct } from "@/lib/format";
 import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/store";
 
-const LIME = "#C6F25B";
-const ALERT = "#FF5A1F";
+/* ---------- palette (reprise de la maquette) ---------- */
+const C = {
+  bg: "#F7F6F3", soft: "#F6F5F2", line: "#ECEBE7", ink: "#1B1B1A", ink2: "#4A4A47", muted: "#8E8D88",
+  brand: "#1F6B5A", brandSoft: "#E6F0EC",
+  sun: "#F2B530", sun2: "#F6CF6B", sun3: "#FBE7A8", sun4: "#FDF4D6", heat: "#EE7B2B",
+  rain: "#3B82C4", ok: "#2F9E5F", okSoft: "#E3F4EA", neg: "#D6336C", neutral: "#2B8FB3",
+};
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
+type View = "forecast" | "plan" | "savings" | "history" | "alerts";
+const shortDay = (iso: string) => { const s = new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""); return s[0].toUpperCase() + s.slice(1); };
+const dd = (iso: string) => { const d = new Date(iso + "T12:00:00"); return `${d.getDate()}/${d.getMonth() + 1}`; };
+const t1 = (n: number) => n.toFixed(1).replace(".", ",");
+const heat = (p: number) => (p >= 0.8 ? C.heat : p >= 0.6 ? C.sun : p >= 0.4 ? C.sun2 : p >= 0.2 ? C.sun3 : "#EFEEEA");
 const SUGGEST = ["Pourquoi ce risque ?", "Et si je ne fais rien ?", "Quand exactement ?", "Que font les actions ?", "C'est fiable ?"];
-const BOOT = ["Connexion aux mesures des fleuves", "Récupération de la météo", "Prévision à 10 jours", "Calcul de votre exposition", "Construction de votre réseau"];
 
 export default function Dashboard() {
   const router = useRouter();
@@ -22,27 +30,21 @@ export default function Dashboard() {
   const [date, setDate] = useState("2026-07-08");
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState("");
+  const [view, setView] = useState<View>("forecast");
+  const [collapsed, setCollapsed] = useState(false);
   const [focus, setFocus] = useState("");
-  const [day, setDay] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [stopAt, setStopAt] = useState(9);
-  const [intro, setIntro] = useState(false);
-  const [boot, setBoot] = useState(0);
-  const [live, setLive] = useState(false);
-  const [build, setBuild] = useState(0);
+  const [range, setRange] = useState<3 | 7 | 10>(7);
+  const [sel, setSel] = useState<number | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [openMsg, setOpenMsg] = useState<number | null>(null);
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [sending, setSending] = useState(false);
-  const [history, setHistory] = useState(false);
-  const [alertBox, setAlertBox] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentRun, setAgentRun] = useState(0);
   const [zone, setZone] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
     const s = loadSession(), c = loadClient();
@@ -58,67 +60,40 @@ export default function Dashboard() {
     return () => { ok = false; };
   }, [date, client]);
 
-  const sites = useMemo(() => (run ? [...run.sites].sort((a, b) => b.event.p_shutdown - a.event.p_shutdown) : []), [run]);
-  const cur: Site | undefined = sites.find((s) => s.site === focus) ?? sites[0];
-  const target = sites[0] ? Math.max(0, sites[0].days.findIndex((d) => d.date === sites[0].event.date)) : 0;
-
-  /* ---------- séquence d'ouverture ---------- */
-  useEffect(() => {
-    if (!run) return;
-    timers.current.forEach(clearTimeout); timers.current = [];
-    const T = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
-    setLive(false); setBoot(0); setDay(0); setPlaying(false); setIntro(false); setAlertBox(false); setAgentOpen(false); setZone(null);
-    BOOT.forEach((_, i) => T(260 + i * 300, () => setBoot(i + 1)));
-    T(260 + BOOT.length * 300 + 200, () => setLive(true));
-    T(260 + BOOT.length * 300 + 2000, () => { setIntro(true); setStopAt(-1); setPlaying(true); });
-    return () => timers.current.forEach(clearTimeout);
-  }, [run, build]);
-
-  /* ---------- lecture de la timeline ---------- */
-  useEffect(() => {
-    if (!playing) return;
-    const goal = stopAt < 0 ? (sites[0]?.status === "calme" ? 9 : target) : stopAt;
-    if (day >= goal) {
-      setPlaying(false);
-      if (intro) { setIntro(false); setAgentOpen(true); setAgentRun((k) => k + 1); }
-      return;
-    }
-    const t = setTimeout(() => setDay((x) => x + 1), 520);
-    return () => clearTimeout(t);
-  }, [playing, day, stopAt, intro, target, sites]);
-
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t); } }, [toast]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setHistory(false); setOpenMsg(null); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenMsg(null); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
 
+  const sites = useMemo(() => (run ? [...run.sites].sort((a, b) => b.event.p_shutdown - a.event.p_shutdown) : []), [run]);
+  const cur: Site | undefined = sites.find((s) => s.site === focus) ?? sites[0];
+
   if (!client || !session || !cur) {
-    return <div className="h-screen grid place-items-center bg-white"><span className="flex items-center gap-3 text-muted"><Icon name="refresh" className="spin" />{error || "Chargement…"}</span></div>;
+    return <div className="min-h-screen grid place-items-center" style={{ background: C.bg }}><span className="flex items-center gap-3" style={{ color: C.muted }}><Icon name="refresh" className="spin" />{error || "Chargement…"}</span></div>;
   }
 
   /* ---------- dérivés ---------- */
-  const d = cur.days[day];
-  const pDay = d?.p_over ?? 0;
-  const maxDay = Math.max(...sites.map((s) => s.days[day]?.p_over ?? 0));
-  const price = Math.round(client.contract_price + 120 * maxDay);
-  const exposed = Math.round(client.mw * (1 - client.covered_pct / 100));
   const calm = cur.status === "calme";
+  const evIdx = Math.max(0, cur.days.findIndex((x) => x.date === cur.event.date));
+  const day = sel ?? (calm ? 0 : evIdx);
+  const days = cur.days.slice(0, range);
+  const dSel = cur.days[day];
+  const exposed = Math.round(client.mw * (1 - client.covered_pct / 100));
+  const peakPrice = Math.round(client.contract_price + 120 * Math.max(...sites.map((s) => s.event.p_shutdown)));
   const decided = decisions.find((x) => x.site === cur.site);
   const sentHere = outbox.filter((o) => o.site === cur.site);
-  const titleTo = Object.fromEntries(sites.flatMap((x) => x.actions.map((a) => [a.title, a.to] as const)));
-  const sentTo = new Set(outbox.map((o) => titleTo[o.title]).filter(Boolean) as Action["to"][]);
   const key = (i: number) => `${cur.site}-${i}`;
   const isOn = (i: number) => checked[key(i)] !== false;
   const nOn = cur.actions.filter((_, i) => isOn(i)).length;
   const addr: Record<Action["to"], string> = { fournisseur: client.supplier_email, infra: client.infra_email, agregateur: client.aggregator_email };
-  const withShare = cur.cost.without ? Math.min(100, (cur.cost.with / cur.cost.without) * 100) : 100;
-  const evIdx = Math.max(0, cur.days.findIndex((x) => x.date === cur.event.date));
+  const alertSites = sites.filter((s) => s.status === "alerte");
+  const pendingAlerts = alertSites.filter((s) => !decisions.some((d) => d.site === s.site)).length;
 
   const approve = () => {
-    if (!nOn || sending || calm) return;
-    setSending(true); setAlertBox(false);
+    if (!nOn || sending || calm || decided) return;
+    setSending(true);
     setTimeout(() => {
       const dec: Decision = { site: cur.site, action: "validé", at: now() };
       setDecisions((p) => [dec, ...p]); saveDecision(dec);
@@ -126,317 +101,375 @@ export default function Dashboard() {
         ? [{ id: `${cur.site}-${i}-${Date.now()}`, site: cur.site, title: a.title, to: `${DEST[a.to]} · ${addr[a.to]}`, text: drafts[key(i)] ?? a.text, status: "Envoyé" as const, at: now() }] : []);
       setOutbox((p) => [...items, ...p]); items.forEach(saveOutbox);
       setSending(false);
-      setToast(`${items.length} message${items.length > 1 ? "s" : ""} envoyé${items.length > 1 ? "s" : ""} · suivez-les sur la carte`);
+      setToast(`${items.length} message${items.length > 1 ? "s" : ""} envoyé${items.length > 1 ? "s" : ""}`);
     }, 800);
   };
   const decline = (reason: string) => {
     const dec: Decision = { site: cur.site, action: "refusé", reason, at: now() };
-    setDecisions((p) => [dec, ...p]); saveDecision(dec); setAlertBox(false);
+    setDecisions((p) => [dec, ...p]); saveDecision(dec);
     setToast("Noté. Amont vous préviendra si le risque augmente.");
   };
-  const replay = () => { setBuild((b) => b + 1); };
-  const pickDay = (i: number) => { setPlaying(false); setIntro(false); setDay(i); };
-  /* ---------- agent ---------- */
+
+  /* ---------- assistant ---------- */
   const top = sites[0];
   const topEv = Math.max(0, top.days.findIndex((x) => x.date === top.event.date));
   const topPeak = Math.max(...top.days.map((x) => x.q50));
-  const peakPrice = Math.round(client.contract_price + 120 * Math.max(...top.days.map((x) => x.p_over)));
-  const others = sites.slice(1);
-  const goTop = (i = topEv) => () => { setFocus(top.site); setPlaying(false); setIntro(false); setDay(i); };
+  const goDay = (v: View = "forecast") => () => { setView(v); setFocus(top.site); setSel(topEv); if (topEv >= range) setRange(10); };
   const tour: Step[] = top.status === "calme" ? [
-    { text: `Bonne nouvelle : aucune des ${sites.length} centrales que je surveille pour ${client.name} ne risque de s'arrêter dans les 10 prochains jours.`, zone: "map" },
-    { text: `Le prix de l'électricité devrait rester proche de votre contrat (${client.contract_price} €/MWh). Vous n'avez rien à faire, je vous préviens si ça change.`, zone: "price" },
+    { text: `Bonne nouvelle : aucune des ${sites.length} centrales surveillées pour ${client.name} ne risque de s'arrêter dans les 10 prochains jours.`, zone: "plants", enter: () => setView("forecast") },
   ] : [
-    { text: `Bonjour. Je surveille ${sites.length} centrales pour ${client.name}. Une seule demande votre attention cette semaine : regardez ${frDateLong(top.event.date)}.`, zone: `day-${topEv}`, enter: goTop() },
-    { text: `Une vague de chaleur arrive. La ${top.river} va passer de ${deg(top.temp_now)} aujourd'hui à ${deg(topPeak)}. Au-dessus de ${top.threshold_c} °C, la loi oblige la centrale à baisser sa production pour ne pas réchauffer le fleuve.`, zone: "water", enter: goTop() },
-    { text: `Conséquence : ${pct(top.event.p_shutdown)} de chances que la centrale de ${top.site} s'arrête ce jour-là. C'est elle qui est en orange sur votre réseau.`, zone: `plant-${top.site}`, enter: goTop() },
-    { text: `Quand une centrale s'arrête, le prix de l'électricité monte pour tout le monde. Sur le marché, on passerait de ${client.contract_price} € à environ ${peakPrice} € le MWh. Vos ${exposed} MW qui ne sont pas à prix fixe paieraient ce prix.`, zone: "price", enter: goTop() },
-    { text: `Si vous ne faites rien, cela vous coûterait environ +${eur(top.cost.without)} cette semaine. Avec le plan, ce serait +${eur(top.cost.with)} : vous économisez ${eur(top.cost.savings)}.`, zone: "cost", enter: goTop() },
-    { text: `J'ai préparé ${top.actions.length} actions : ${top.actions.map((a) => a.title.toLowerCase()).join(", ")}. Les messages sont prêts, rien ne part sans votre accord.`, zone: "plan", enter: goTop() },
+    { text: `Regardez ${frDateLong(top.event.date)} : c'est le seul jour qui demande votre attention cette semaine.`, zone: `day-${topEv}`, enter: goDay() },
+    { text: `Une vague de chaleur arrive. La ${top.river} passerait de ${deg(top.temp_now)} à ${deg(topPeak)}. Au-dessus de ${top.threshold_c} °C, la centrale doit baisser sa production.`, zone: "heatmap", enter: goDay() },
+    { text: `Conséquence : ${pct(top.event.p_shutdown)} de risque que ${top.site} s'arrête. Les autres centrales restent calmes.`, zone: "plants", enter: goDay() },
+    { text: `Le prix de l'électricité monterait jusqu'à environ ${peakPrice} €/MWh, contre ${client.contract_price} € dans votre contrat. Vos ${exposed} MW non couverts paieraient ce prix.`, zone: "alert-price", enter: goDay() },
+    { text: `Sans rien faire : +${eur(top.cost.without)}. Avec le plan : +${eur(top.cost.with)}. Vous économisez ${eur(top.cost.savings)}.`, zone: "cost", enter: goDay("plan") },
+    { text: `J'ai préparé ${top.actions.length} actions, prêtes à partir. Rien ne part sans votre accord.`, zone: "actions", enter: goDay("plan") },
   ];
   const answer = (raw: string): Step => {
-    const q = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = raw.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     const has = (...w: string[]) => w.some((x) => q.includes(x));
-    if (has("fiable", "confiance", "precis", "sur ?", "erreur")) return { text: `Rejoué sur l'été 2026, j'aurais vu venir 3 arrêts sur 4, en moyenne 4 jours avant l'annonce officielle. La prévision donne une fourchette : ici, la ${top.river} serait entre ${deg(top.days[topEv].q10)} et ${deg(top.days[topEv].q90)} le jour du risque.`, zone: "timeline" };
-    if (has("rien", "ne fais", "attend", "ignore")) return { text: `Sans rien faire, vous paieriez environ +${eur(top.cost.without)} de surcoût, à cause des ${exposed} MW achetés au prix du marché pendant le pic.`, zone: "cost", enter: goTop() };
-    if (has("action", "plan", "faire", "bloquer", "decaler", "effacement")) return { text: top.actions.length ? top.actions.map((a, i) => `${i + 1}. ${a.title} : ${a.type === "clic" ? `vous fixez dès maintenant le prix d'une partie de votre consommation chez ${client.supplier}.` : a.type === "decalage" ? "vos calculs non urgents tournent après le pic, quand l'électricité est moins chère." : "votre agrégateur vend votre baisse de consommation, vous êtes payé pour ça."}`).join(" ") : "Aucune action n'est nécessaire en ce moment.", zone: "plan" };
-    if (has("prix", "marche", "cher", "euro", "€")) return { text: `Le prix monterait jusqu'à environ ${peakPrice} €/MWh au moment du pic, contre ${client.contract_price} € dans votre contrat. ${client.covered_pct} % de votre consommation est protégée, le reste (${exposed} MW) est exposé.`, zone: "market", enter: goTop() };
-    if (has("quand", "jour", "date")) return { text: `Le jour le plus risqué est ${frDateLong(top.event.date)}, dans ${top.event.lead_days} jours, avec ${pct(top.event.p_shutdown)} de risque d'arrêt pour ${top.site}.`, zone: `day-${topEv}`, enter: goTop() };
-    if (has("autre", "bugey", "nogent", "chooz", "golfech", "centrale")) return { text: `${top.site} est la seule centrale à risque. ${others.map((o) => `${o.site.replace("-sur-Seine", "")} : ${pct(o.event.p_shutdown)}`).join(", ")}. Rien à faire pour elles.`, zone: "map" };
-    if (has("pourquoi", "risque", "chaleur", "canicule", "temperature", "eau", "fleuve")) return { text: `La ${top.river} refroidit la centrale de ${top.site}. Avec la chaleur, elle passerait de ${deg(top.temp_now)} à ${deg(topPeak)}. Au-delà de ${top.threshold_c} °C, la centrale doit réduire sa production : c'est ce qui crée le risque.`, zone: "water", enter: goTop() };
-    return { text: "Je peux vous expliquer le risque, le jour le plus critique, l'impact sur le prix, ce que ça vous coûte ou ce que fait chaque action. Que voulez-vous savoir ?" };
+    if (has("fiable", "confiance", "precis", "erreur")) return { text: `Rejoué sur l'été 2026, j'aurais vu venir 3 arrêts sur 4, en moyenne 4 jours avant l'annonce. Fiabilité des fourchettes : 81 %.`, zone: "accuracy" };
+    if (has("rien", "ne fais", "attend")) return { text: `Sans rien faire, environ +${eur(top.cost.without)} de surcoût, à cause des ${exposed} MW achetés au prix du marché pendant le pic.`, zone: "cost", enter: goDay("plan") };
+    if (has("action", "plan", "faire", "bloquer", "decaler", "effacement")) return { text: top.actions.map((a, i) => `${i + 1}. ${a.title}`).join(" · ") + ". Vous pouvez décocher ou relire chaque message.", zone: "actions", enter: goDay("plan") };
+    if (has("prix", "marche", "cher")) return { text: `Jusqu'à environ ${peakPrice} €/MWh au pic, contre ${client.contract_price} € dans votre contrat.`, zone: "alert-price", enter: goDay() };
+    if (has("quand", "jour", "date")) return { text: `${frDateLong(top.event.date)}, dans ${top.event.lead_days} jours : ${pct(top.event.p_shutdown)} de risque pour ${top.site}.`, zone: `day-${topEv}`, enter: goDay() };
+    if (has("pourquoi", "risque", "chaleur", "canicule", "temperature", "eau")) return { text: `La ${top.river} refroidit ${top.site}. Avec la chaleur elle atteindrait ${deg(topPeak)}, au-delà du seuil de ${top.threshold_c} °C : la centrale doit réduire sa production.`, zone: "heatmap", enter: goDay() };
+    return { text: "Je peux vous expliquer le risque, le jour critique, le prix, le coût ou le plan d'action." };
   };
 
+  /* ---------- barre latérale ---------- */
+  const NAV: { group?: string; items: { v?: View; label: string; icon: IconName; badge?: number; go?: () => void }[] }[] = [
+    { items: [{ v: "forecast", label: "Prévisions", icon: "thermo" }] },
+    { group: "Décisions", items: [{ v: "plan", label: "Plan d'action", icon: "send", badge: calm || decided ? 0 : 1 }, { v: "savings", label: "Économies", icon: "chart" }, { v: "history", label: "Historique", icon: "history" }] },
+    { group: "Système", items: [{ label: "Mon site", icon: "building", go: () => router.push("/onboarding") }, { v: "alerts", label: "Alertes", icon: "bell", badge: pendingAlerts + (calm ? 0 : 0) }] },
+  ];
+  const TITLES: Record<View, string> = { forecast: "Prévisions", plan: "Plan d'action", savings: "Économies", history: "Historique", alerts: "Alertes" };
+
+  const alerts = [
+    ...alertSites.map((s) => ({ id: "a" + s.site, zone: s === top ? "alert-stop" : undefined, icon: "thermo" as IconName, title: `Arrêt probable de ${s.site} ${frDateLong(s.event.date)}`, sub: `${pct(s.event.p_shutdown)} de risque · la ${s.river} dépasserait ${s.threshold_c} °C`, impact: "neg" as const, go: () => { setFocus(s.site); setView("plan"); } })),
+    ...(alertSites.length ? [{ id: "price", zone: "alert-price", icon: "bolt" as IconName, title: "Prix de l'électricité en hausse", sub: `jusqu'à ${peakPrice} €/MWh · ${exposed} MW exposés au marché`, impact: "neg" as const, go: () => setView("savings") }] : []),
+    ...(!calm && !decided ? [{ id: "plan", zone: undefined, icon: "send" as IconName, title: "Plan d'action prêt", sub: `${cur.actions.length} messages · ${eur(cur.cost.savings)} d'économie possible`, impact: "pos" as const, go: () => setView("plan") }] : []),
+    ...sites.filter((s) => s.status === "incertain").map((s) => ({ id: "u" + s.site, zone: undefined, icon: "info" as IconName, title: `${s.site} sous surveillance`, sub: `${pct(s.event.p_shutdown)} de risque · à confirmer`, impact: "neutral" as const, go: () => setFocus(s.site) })),
+    ...(alertSites.length === 0 ? [{ id: "calm", zone: undefined, icon: "check" as IconName, title: "Aucune alerte cette semaine", sub: "Toutes les centrales restent sous le seuil", impact: "neutral" as const, go: () => {} }] : []),
+  ];
 
   return (
-    <div className="h-screen flex flex-col bg-[#F4F4F5] text-ink overflow-hidden">
-      {/* ================= BARRE ================= */}
-      <header className="no-print h-14 shrink-0 bg-white border-b border-line px-4 md:px-5 flex items-center gap-3">
-        <LogoMark size={20} /><span className="text-[15px] font-semibold tracking-[-0.01em]">Amont</span>
-        <span className="hidden sm:block w-px h-5 bg-line mx-1.5" />
-        <span className="hidden sm:block text-[13px] text-ink2">{client.name}</span>
-
-        <div className="hidden md:flex mx-auto items-center gap-2.5 h-9 px-3.5 rounded-[8px] bg-soft text-[12.5px]">
-          <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: playing ? ALERT : LIME }} />{playing && <span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} />}</span>
-          <span className="text-muted">{isLive() ? "Live" : "Simulation"}</span>
-          <span className="font-medium tabular">J+{day + 1} · {frDate(cur.days[day]?.date ?? date)}</span>
+    <div className="min-h-screen flex" style={{ background: C.bg, color: C.ink }}>
+      {/* ================= BARRE LATÉRALE ================= */}
+      <aside className={`no-print hidden lg:flex shrink-0 flex-col sticky top-0 h-screen transition-[width] duration-300 ${collapsed ? "w-[76px]" : "w-[260px]"}`}>
+        <div className="h-[76px] px-6 flex items-center justify-between">
+          <span className="flex items-center gap-2.5" style={{ color: C.brand }}>
+            <LogoMark size={22} />{!collapsed && <span className="text-[18px] font-semibold tracking-[-0.01em]">amont</span>}
+          </span>
+          {!collapsed && <button onClick={() => setCollapsed(true)} aria-label="Réduire" className="size-7 grid place-items-center rounded-[6px] hover:bg-black/[.04]" style={{ color: C.ink2 }}><Icon name="left" size={16} /></button>}
         </div>
-
-        <div className="ml-auto md:ml-0 flex items-center gap-2">
-          <label className="hidden lg:flex h-9 px-3 rounded-[8px] border border-line items-center gap-2 text-[12.5px]" title="Date de départ">
-            <Icon name="clock" size={14} className="text-muted" />
-            <input type="date" value={date} min="2026-06-01" max="2026-09-20" aria-label="Date"
-              onChange={(e) => { setDate(e.target.value); setDecisions([]); setOutbox([]); setFocus(""); }} className="bg-transparent outline-none tabular" />
-          </label>
-          <button onClick={() => { setAgentOpen(true); setAgentRun((k) => k + 1); }} className="h-9 px-3 rounded-[8px] bg-black text-white text-[12.5px] font-medium inline-flex items-center gap-2 hover:bg-[#26272B] transition-colors">
-            <LogoMark size={12} /><span className="hidden sm:inline">Agent</span>
-          </button>
-          <button onClick={replay} className="h-9 px-3 rounded-[8px] border border-line text-[12.5px] inline-flex items-center gap-2 hover:border-line2 transition-colors">
-            <Icon name="refresh" size={14} /><span className="hidden sm:inline">Rejouer</span>
-          </button>
-          <button onClick={() => setHistory(true)} className="h-9 px-3 rounded-[8px] border border-line text-[12.5px] inline-flex items-center gap-2 hover:border-line2 transition-colors">
-            <Icon name="history" size={14} /><span className="hidden sm:inline">Historique</span>
-            {decisions.length > 0 && <span className="min-w-5 h-5 px-1 rounded-[6px] bg-soft text-[11px] grid place-items-center tabular">{decisions.length}</span>}
-          </button>
-          <Menu align="right" width={240}
-            header={<div className="px-2.5 pt-1.5 pb-2.5 border-b border-line mb-1"><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px] text-muted">{client.name} · {client.mw} MW</p></div>}
-            items={[
-              { label: "Mon site et mes contacts", icon: "settings", onClick: () => router.push("/onboarding") },
-              { label: "Imprimer", icon: "printer", onClick: () => window.print() },
-              { label: "Se déconnecter", icon: "logout", onClick: () => { signOut(); router.push("/"); }, danger: true },
-            ]}
-            trigger={(o, t) => <button onClick={t} aria-label="Compte" aria-expanded={o} className="size-9 rounded-full bg-soft text-[11px] font-semibold grid place-items-center hover:bg-[#E9EAED] transition-colors">{initials(session.email)}</button>} />
+        {collapsed && <button onClick={() => setCollapsed(false)} aria-label="Agrandir" className="mx-auto mb-2 size-8 grid place-items-center rounded-[6px] hover:bg-black/[.04]" style={{ color: C.ink2 }}><Icon name="right" size={16} /></button>}
+        <nav className="flex-1 overflow-y-auto px-3 flex flex-col gap-0.5" aria-label="Navigation">
+          {NAV.map((g, gi) => (
+            <div key={gi} className="flex flex-col gap-0.5">
+              {g.group && !collapsed && <p className="px-3 pt-5 pb-1.5 text-[12.5px]" style={{ color: C.muted }}>{g.group}</p>}
+              {g.group && collapsed && <span className="h-4" />}
+              {g.items.map((it) => {
+                const on = it.v === view;
+                return (
+                  <button key={it.label} onClick={() => (it.go ? it.go() : setView(it.v!))} title={it.label} aria-current={on ? "page" : undefined}
+                    className={`h-10 px-3 rounded-[10px] flex items-center gap-3 text-[14.5px] transition-colors ${collapsed ? "justify-center" : ""} ${on ? "" : "hover:bg-black/[.03]"}`}
+                    style={on ? { background: "#EFEEEA" } : undefined}>
+                    <Icon name={it.icon} size={18} stroke={1.5} />
+                    {!collapsed && <span className="flex-1 text-left">{it.label}</span>}
+                    {!collapsed && !!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-[6px] text-[12px] grid place-items-center tabular" style={{ background: "#EAE9E4", color: C.ink2 }}>{it.badge}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="p-3 flex flex-col gap-1">
+          <button onClick={() => router.push("/onboarding")} className={`h-10 px-3 rounded-[10px] flex items-center gap-3 text-[14.5px] hover:bg-black/[.03] ${collapsed ? "justify-center" : ""}`}><Icon name="settings" size={18} stroke={1.5} />{!collapsed && "Paramètres"}</button>
+          <Menu align="left" width={230}
+            header={<div className="px-2.5 pt-1.5 pb-2.5 border-b mb-1" style={{ borderColor: C.line }}><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px]" style={{ color: C.muted }}>{client.name} · {client.mw} MW</p></div>}
+            items={[{ label: "Se déconnecter", icon: "logout", onClick: () => { signOut(); router.push("/"); }, danger: true }]}
+            trigger={(o, t) => (
+              <button onClick={t} aria-expanded={o} className={`h-11 px-2 rounded-[10px] flex items-center gap-2.5 hover:bg-black/[.03] w-full ${collapsed ? "justify-center" : ""}`}>
+                <span className="size-8 rounded-full grid place-items-center text-[11px] font-semibold text-white shrink-0" style={{ background: C.brand }}>{initials(session.email)}</span>
+                {!collapsed && <span className="flex-1 min-w-0 text-left"><span className="block text-[13px] font-medium truncate">{client.name}</span><span className="block text-[11.5px] truncate" style={{ color: C.muted }}>{session.email}</span></span>}
+              </button>
+            )} />
         </div>
-      </header>
+      </aside>
 
-      {/* ================= CORPS ================= */}
-      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
-        {live && (
-          <div key={build} className="lg:h-full p-3 md:p-4 grid gap-3 md:gap-4 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)_auto]">
-            {/* ---------- gauche : indicateurs ---------- */}
-            <aside className="flex flex-col gap-3 md:gap-4 min-h-0 order-2 lg:order-none">
-              <Card zone="risk" cls="in-l" delay={1.6} title={`Risque d'arrêt · ${cur.site.replace("-sur-Seine", "")}`} icon="thermo">
-                <div className="flex items-center gap-2.5">
-                  {pDay >= 0.6 && <span className="relative size-2.5"><span className="absolute inset-0 rounded-full" style={{ background: ALERT }} /><span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} /></span>}
-                  <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular" style={{ color: pDay >= 0.6 ? ALERT : undefined, transition: "color .4s" }}>{Math.round(pDay * 100)} %</span>
-                </div>
-                <p className="text-[12px] text-muted">{calm ? "rien à signaler sur 10 jours" : `pic ${pct(cur.event.p_shutdown)} le ${dotDate(cur.event.date)}`}</p>
-                <div className="flex items-end gap-1 h-9 mt-1">
-                  {cur.days.map((x, i) => (
-                    <button key={x.date} onClick={() => pickDay(i)} aria-label={`Jour ${i + 1}`} className="flex-1 h-full flex items-end">
-                      <span className="w-full rounded-[2px] transition-all duration-300" style={{ height: `${Math.max(8, x.p_over * 100)}%`, background: i === day ? INK_OR(x.p_over) : x.p_over >= 0.6 ? "#FFC3A8" : "#E1E2E5" }} />
-                    </button>
-                  ))}
-                </div>
-              </Card>
-              <Card zone="water" cls="in-l" delay={1.75} title={`Eau · ${cur.river}`} icon="wave">
-                <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular">{deg(d?.q50 ?? cur.temp_now)}</span>
-                <p className="text-[12px] text-muted">seuil légal {cur.threshold_c} °C · aujourd&apos;hui {deg(cur.temp_now)}</p>
-                <Gauge v={d?.q50 ?? cur.temp_now} min={cur.threshold_c - 4} max={cur.threshold_c + 1.5} mark={cur.threshold_c} />
-              </Card>
-              <Card zone="price" cls="in-l" delay={1.9} title="Prix de l'électricité" icon="bolt">
-                <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular" style={{ color: price > client.contract_price + 30 ? ALERT : undefined, transition: "color .4s" }}>
-                  <CountUp value={price} format={(n) => `${Math.round(n)} €`} />
+      {/* ================= CONTENU ================= */}
+      <div className="flex-1 min-w-0 lg:py-2 lg:pr-2">
+        <main className="min-h-full bg-white lg:rounded-[18px] border-0 lg:border" style={{ borderColor: C.line }}>
+          {/* barre mobile */}
+          <div className="lg:hidden h-14 px-4 flex items-center justify-between border-b" style={{ borderColor: C.line }}>
+            <span className="flex items-center gap-2" style={{ color: C.brand }}><LogoMark size={18} /><span className="font-semibold">amont</span></span>
+            <Menu align="right" width={220} items={[...NAV.flatMap((g) => g.items.map((it) => ({ label: it.label, icon: it.icon, onClick: () => (it.go ? it.go() : setView(it.v!)) }))), { label: "Se déconnecter", icon: "logout" as IconName, onClick: () => { signOut(); router.push("/"); }, danger: true }]}
+              trigger={(o, t) => <button onClick={t} aria-label="Menu" aria-expanded={o} className="size-9 rounded-[8px] border grid place-items-center" style={{ borderColor: C.line }}><Icon name="menu" /></button>} />
+          </div>
+
+          <div key={view} className="max-w-[1240px] mx-auto px-5 md:px-12 lg:px-[84px] py-8 md:py-12 flex flex-col">
+            {/* ---------- en-tête ---------- */}
+            <div className="rise flex flex-wrap items-center justify-between gap-4 mb-10">
+              <h1 className="text-[34px] md:text-[38px] font-semibold tracking-[-0.03em]">{TITLES[view]}</h1>
+              <div className="flex flex-wrap items-center gap-3">
+                <span data-zone="accuracy" className="h-11 pl-4 pr-2 rounded-[10px] border flex items-center gap-3 text-[14px] font-medium" style={{ borderColor: C.line }}>
+                  Fiabilité <span className="h-6 px-2 rounded-[6px] text-[12.5px] grid place-items-center tabular" style={{ background: C.okSoft, color: C.ok }}>81 %</span>
                 </span>
-                <p className="text-[12px] text-muted">par MWh sur le marché · votre contrat {client.contract_price} €</p>
-                <div className="flex justify-between text-[11.5px] mt-1"><span className="text-muted">Exposé au marché</span><span className="tabular font-medium">{exposed} / {client.mw} MW</span></div>
-                <div className="h-1.5 rounded-[2px] bg-soft overflow-hidden"><span className="block h-full bar-in" style={{ width: `${(exposed / client.mw) * 100}%`, background: ALERT }} /></div>
-              </Card>
-            </aside>
-
-            {/* ---------- centre : carte ---------- */}
-            <section data-zone="map" className="in-u card relative overflow-hidden min-h-[420px] order-1 lg:order-none flex flex-col" style={{ animationDelay: ".05s" }}>
-              <div className="absolute left-4 top-3.5 right-4 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none">
-                <div>
-                  <h1 className="text-[14px] font-semibold">Réseau énergétique de {client.name}</h1>
-                  <p className="text-[11.5px] text-muted">D&apos;où vient votre électricité, et ce qui peut faire monter son prix</p>
-                </div>
-                <div className="hidden xl:flex items-center gap-3 text-[11px] text-muted">
-                  <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-black" />flux</span>
-                  <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: ALERT }} />risque</span>
-                  <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: LIME }} />action envoyée</span>
-                </div>
+                <Select label="Centrale :" value={cur.site} minWidth={220} className="[&>button]:h-11 [&>button]:text-[14px] [&>button]:rounded-[10px]"
+                  options={sites.map((s) => ({ value: s.site, label: s.site }))} onChange={(v) => { setFocus(v); setSel(null); }} />
               </div>
-              <div className="flex-1 min-h-0 pt-10">
-                <EnergyMap sites={sites} day={day} focus={cur.site} onFocus={(s) => setFocus(s)} client={client} sent={sentTo} price={price} build={build} />
-              </div>
+            </div>
 
-            </section>
+            {error && <p className="text-[13px] mb-6" style={{ color: C.neg }}>{error}</p>}
 
-            {/* ---------- droite : coût + plan ---------- */}
-            <aside className="flex flex-col gap-3 md:gap-4 min-h-0 order-3 lg:order-none">
-              <Card zone="cost" cls="in-r" delay={2.05} title="Coût de la semaine" icon="chart">
-                {calm ? (
-                  <p className="text-[13px] text-muted">Aucun surcoût attendu à cause de {cur.site}.</p>
-                ) : (
-                  <>
-                    <div className="flex items-end justify-between gap-3">
-                      <div><p className="text-[11.5px] text-muted">Vous économisez</p><p className="text-[34px] font-semibold tracking-[-0.04em] leading-none tabular mt-1"><CountUp value={cur.cost.savings} format={eur} /></p></div>
-                      <span className="h-6 px-2 rounded-[6px] text-[11.5px] font-medium tabular inline-flex items-center" style={{ background: LIME }}>avec le plan</span>
+            {/* =============================== PRÉVISIONS =============================== */}
+            {view === "forecast" && (
+              <>
+                <Section title="Prévision du fleuve" delay={40}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <div className="inline-flex p-1 rounded-[10px]" style={{ background: C.soft }} role="tablist">
+                      {([[3, "3 j"], [7, "7 j"], [10, "10 j"]] as const).map(([v, l]) => (
+                        <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)}
+                          className={`h-8 px-3.5 rounded-[7px] text-[14px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : "hover:text-black"}`} style={{ color: range === v ? C.ink : C.ink2 }}>{l}</button>
+                      ))}
                     </div>
-                    <div className="h-2 rounded-[2px] bg-soft overflow-hidden flex mt-1 bar-in" style={{ animationDelay: ".9s" }}>
-                      <span className="h-full bg-black" style={{ width: `${withShare}%` }} /><span className="h-full" style={{ width: `${100 - withShare}%`, background: LIME }} />
-                    </div>
-                    <div className="flex justify-between text-[12px]"><span className="text-muted">Sans rien faire</span><span className="tabular">+{eur(cur.cost.without)}</span></div>
-                    <div className="flex justify-between text-[12px]"><span className="text-muted">Avec le plan</span><span className="tabular">+{eur(cur.cost.with)}</span></div>
-                  </>
-                )}
-              </Card>
-
-              <Card zone="plan" cls="in-r flex-1 min-h-0" delay={2.2} title="Plan d'action" icon="send" right={!calm && !decided ? <span className="text-[11.5px] text-muted">prêt</span> : undefined}>
-                {calm ? (
-                  <p className="text-[13px] text-muted">Rien à faire pour {cur.site}. Votre contrat suffit.</p>
-                ) : decided ? (
-                  <div className="flex flex-col gap-1 fade">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <span className="size-8 rounded-full grid place-items-center" style={{ background: decided.action === "validé" ? LIME : "#F2F3F5" }}><Icon name={decided.action === "validé" ? "check" : "x"} size={15} stroke={2.2} /></span>
-                      <div><p className="text-[14px] font-semibold">{decided.action === "validé" ? "Plan envoyé" : "Aucune action"}</p><p className="text-[11.5px] text-muted">{decided.action === "validé" ? `${sentHere.length} message${sentHere.length > 1 ? "s" : ""} à ${decided.at}` : decided.reason}</p></div>
-                    </div>
-                    {sentHere.map((o) => (
-                      <div key={o.id} className="flex items-center gap-2 py-2 border-t border-line text-[12.5px]"><Icon name="check" size={13} className="text-[#4C9A2A]" /><span className="flex-1 truncate">{o.title}</span><span className="text-muted text-[11.5px]">{o.to.split(" · ")[0]}</span></div>
-                    ))}
-                    {decided.action === "refusé" && <button onClick={() => setDecisions((p) => p.filter((x) => x !== decided))} className="self-start mt-2 h-8 px-3 rounded-[8px] border border-line text-[12px] hover:border-ink transition-colors">Revoir le plan</button>}
+                    <label className="flex items-center gap-2 text-[13px]" style={{ color: C.muted }}>
+                      à partir du
+                      <input type="date" value={date} min="2026-06-01" max="2026-09-20" aria-label="Date de départ"
+                        onChange={(e) => { setDate(e.target.value); setSel(null); setDecisions([]); setOutbox([]); }}
+                        className="h-9 px-2.5 rounded-[8px] border bg-white outline-none tabular" style={{ borderColor: C.line, color: C.ink }} />
+                    </label>
                   </div>
-                ) : (
-                  <div className="flex flex-col min-h-0">
-                    <div className="flex flex-col">
-                      {cur.actions.map((a, i) => {
-                        const on = isOn(i);
+                  <div className="rounded-[14px] border p-4" style={{ borderColor: C.line }}>
+                    <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
+                      {days.map((d, i) => {
+                        const on = i === day;
+                        const ev = i === evIdx && !calm;
                         return (
-                          <div key={a.title} className="flex items-center gap-3 py-2.5 border-t border-line first:border-t-0">
-                            <button role="checkbox" aria-checked={on} aria-label={a.title} onClick={() => setChecked((c) => ({ ...c, [key(i)]: !on }))}
-                              className={`size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all duration-150 ${on ? "bg-black border-black text-white" : "bg-white border-line2 hover:border-ink"}`}>
-                              {on && <Icon name="check" size={11} stroke={2.8} />}
-                            </button>
-                            <div className={`flex-1 min-w-0 transition-opacity ${on ? "" : "opacity-45"}`}>
-                              <p className="text-[13px] font-medium truncate">{a.title}</p>
-                              <p className="text-[11.5px] text-muted truncate">{DEST[a.to]}</p>
-                            </div>
-                            <button onClick={() => setOpenMsg(i)} className="h-7 px-2 rounded-[6px] text-[11.5px] text-ink2 hover:bg-soft transition-colors">Lire</button>
-                          </div>
+                          <button key={d.date} data-zone={`day-${i}`} onClick={() => setSel(i)}
+                            className="rise relative rounded-[12px] border py-5 px-2 flex flex-col items-center gap-3.5 transition-all duration-200 hover:-translate-y-px"
+                            style={{ animationDelay: `${80 + i * 40}ms`, background: on ? "#fff" : C.soft, borderColor: on ? C.brand : "transparent", borderWidth: on ? 1.5 : 1 }}>
+                            {ev && <span className="absolute top-2.5 right-2.5 size-2 rounded-full" style={{ background: C.neg }} />}
+                            <span className="text-[15px]" style={{ color: on ? C.brand : C.ink2, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)}</span>
+                            <WeatherIcon p={d.p_over} />
+                            <span className="text-[14px] tabular whitespace-nowrap"><b className="font-semibold">{t1(d.q90)}°</b> <span style={{ color: "#BDBCB6" }}>/</span> <span style={{ color: C.muted }}>{t1(d.q10)}°</span></span>
+                            <span className="text-[14px] tabular" style={{ color: d.p_over >= 0.6 ? C.heat : C.ink2, fontWeight: d.p_over >= 0.6 ? 600 : 400 }}>{Math.round(d.p_over * 100)} %</span>
+                          </button>
                         );
                       })}
                     </div>
-                    <button onClick={approve} disabled={!nOn || sending}
-                      className="mt-3 h-10 rounded-[8px] bg-black text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#26272B] active:scale-[.98] transition-all disabled:opacity-40">
-                      {sending ? <><Icon name="refresh" size={14} className="spin" />Envoi…</> : <>Valider et envoyer {nOn}<Icon name="arrowright" size={14} /></>}
-                    </button>
-                    <Menu align="left" width={250} items={["Je suis déjà couvert", "C'est trop cher", "Je ne crois pas à la prévision"].map((r) => ({ label: r, onClick: () => decline(r) }))}
-                      trigger={(o, t) => <button onClick={t} aria-expanded={o} className="mt-1 w-full h-8 rounded-[8px] text-[12px] text-muted hover:text-ink hover:bg-soft transition-colors">Ne rien faire</button>} />
                   </div>
-                )}
-              </Card>
-            </aside>
+                  <p className="text-[13px] mt-3" style={{ color: C.muted }}>
+                    {shortDay(dSel.date)} {dd(dSel.date)} · température de la {cur.river} entre {deg(dSel.q10)} et {deg(dSel.q90)} · risque que {cur.site} s&apos;arrête : <b style={{ color: dSel.p_over >= 0.6 ? C.heat : C.ink }}>{pct(dSel.p_over)}</b>
+                  </p>
+                </Section>
 
-            {/* ---------- bas : timeline ---------- */}
-            <section data-zone="timeline" className="in-u card lg:col-span-3 px-4 md:px-5 py-3.5 order-4 lg:order-none" style={{ animationDelay: ".8s" }}>
-              <div className="flex items-center gap-4">
-                <button onClick={() => { if (day >= 9) setDay(0); setAlertBox(false); setIntro(false); setStopAt(9); setPlaying((p) => !p); }} aria-label={playing ? "Pause" : "Lancer la simulation"}
-                  className="size-10 rounded-[8px] bg-black text-white grid place-items-center shrink-0 hover:bg-[#26272B] active:scale-95 transition-all">
-                  {playing ? <span className="flex gap-[3px]"><span className="w-[3px] h-3 bg-white rounded-[1px]" /><span className="w-[3px] h-3 bg-white rounded-[1px]" /></span> : <span className="ml-0.5 size-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-white" />}
-                </button>
-                <div className="hidden md:block w-[140px] shrink-0">
-                  <p className="text-[13px] font-semibold">Simulation 10 jours</p>
-                  <p className="text-[11.5px] text-muted">{cur.site.replace("-sur-Seine", "")} · cliquez un jour</p>
+                <Divider />
+
+                <Section title="Chaleur & centrales" delay={140}>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                    <Panel title={`Risque d'arrêt · ${range} jours`} zone="heatmap">
+                      <div className="flex flex-col gap-2">
+                        {sites.map((s) => (
+                          <div key={s.site} className="flex items-center gap-3">
+                            <span className="w-[86px] shrink-0 text-[12.5px] truncate" style={{ color: s.site === cur.site ? C.ink : C.muted, fontWeight: s.site === cur.site ? 600 : 400 }}>{s.site.replace("-sur-Seine", "")}</span>
+                            <div className="flex-1 grid gap-[5px]" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
+                              {s.days.slice(0, range).map((d, i) => (
+                                <button key={d.date} onClick={() => { setFocus(s.site); setSel(i); }} title={`${s.site} · ${dd(d.date)} · ${pct(d.p_over)}`}
+                                  className="h-9 rounded-[5px] transition-transform hover:scale-y-110"
+                                  style={{ background: heat(d.p_over), outline: i === day && s.site === cur.site ? `1.5px solid ${C.ink}` : undefined, outlineOffset: 1 }} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                        <div className="flex items-center gap-3">
+                          <span className="w-[86px] shrink-0" />
+                          <div className="flex-1 grid gap-[5px]" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
+                            {days.map((d) => <span key={d.date} className="text-[11px] text-center tabular" style={{ color: C.muted }}>{dd(d.date)}</span>)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-center gap-2.5 mt-5 pt-4 border-t text-[13px]" style={{ borderColor: C.line, color: C.ink2 }}>
+                        Faible <span className="flex gap-[3px]">{[0.1, 0.3, 0.5, 0.7, 0.9].map((p) => <span key={p} className="w-3.5 h-3 rounded-[2px]" style={{ background: heat(p) }} />)}</span> Élevé
+                      </div>
+                    </Panel>
+
+                    <Panel title={`Centrales · ${shortDay(dSel.date)} ${dd(dSel.date)}`} zone="plants">
+                      <div className="flex flex-col gap-[22px] py-1">
+                        {sites.map((s) => {
+                          const p = s.days[day]?.p_over ?? 0;
+                          return (
+                            <button key={s.site} onClick={() => { setFocus(s.site); setSel(null); }} className="flex items-center gap-4 text-left group">
+                              <span className="w-[110px] shrink-0 text-[14px] truncate" style={{ color: s.site === cur.site ? C.ink : C.ink2, fontWeight: s.site === cur.site ? 600 : 400 }}>{s.site.replace("-sur-Seine", "")}</span>
+                              <span className="flex-1 h-3 rounded-full overflow-hidden" style={{ background: "#EFEEEA" }}>
+                                <span className="block h-full rounded-full bar-in transition-all duration-500" style={{ width: `${Math.max(4, p * 100)}%`, background: p >= 0.6 ? `linear-gradient(90deg, ${C.sun3}, ${C.heat})` : "linear-gradient(90deg, #DAD9D4, #8E8D88)" }} />
+                              </span>
+                              <span className="w-12 text-right text-[14px] tabular" style={{ color: p >= 0.6 ? C.heat : C.ink2 }}>{Math.round(p * 100)} %</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </Panel>
+                  </div>
+                </Section>
+
+                <Divider />
+
+                <Section title="Alertes" delay={240}>
+                  <AlertList title="Alertes des 10 prochains jours" alerts={alerts} />
+                </Section>
+              </>
+            )}
+
+            {/* =============================== PLAN D'ACTION =============================== */}
+            {view === "plan" && (
+              <>
+                <Section title="Impact financier" delay={40}>
+                  <div data-zone="cost" className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <Stat label="Sans rien faire" value={calm ? "0 €" : `+${eur(cur.cost.without)}`} sub="surcoût attendu" />
+                    <Stat label="Avec le plan" value={calm ? "0 €" : `+${eur(cur.cost.with)}`} sub="surcoût restant" />
+                    <Stat label="Vous économisez" value={calm ? "0 €" : eur(cur.cost.savings)} sub={`entre ${eur(cur.cost.savings_min)} et ${eur(cur.cost.savings_max)}`} accent />
+                  </div>
+                </Section>
+                <Divider />
+                <Section title="Actions recommandées" delay={140}>
+                  <div data-zone="actions" className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b" style={{ background: C.soft, borderColor: C.line }}>
+                      <span className="text-[15px] font-medium">{calm ? `Aucune action pour ${cur.site}` : decided ? (decided.action === "validé" ? "Plan envoyé" : "Aucune action retenue") : `Pour ${cur.site} · ${frDateLong(cur.event.date)}`}</span>
+                      {!calm && !decided && <span className="text-[13px]" style={{ color: C.muted }}>Rien ne part sans votre accord</span>}
+                    </div>
+                    {calm ? (
+                      <p className="px-5 py-8 text-[14px]" style={{ color: C.muted }}>La {cur.river} reste sous le seuil. Votre contrat actuel suffit.</p>
+                    ) : decided ? (
+                      <div className="px-5 py-4 flex flex-col">
+                        {decided.action === "refusé" ? (
+                          <div className="py-3 flex items-center justify-between gap-3 text-[14px]"><span style={{ color: C.ink2 }}>Motif : {decided.reason}</span><button onClick={() => setDecisions((p) => p.filter((x) => x !== decided))} className="h-9 px-3 rounded-[8px] border text-[13px]" style={{ borderColor: C.line }}>Revoir le plan</button></div>
+                        ) : sentHere.map((o) => (
+                          <div key={o.id} className="fade py-3.5 flex items-center gap-4 border-b last:border-b-0 text-[14px]" style={{ borderColor: C.line }}>
+                            <span className="size-9 rounded-[8px] border grid place-items-center" style={{ borderColor: C.line, color: C.ok }}><Icon name="check" size={15} /></span>
+                            <span className="flex-1"><span className="block font-medium">{o.title}</span><span className="block text-[13px]" style={{ color: C.muted }}>{o.to}</span></span>
+                            <Impact kind="pos" label={`Envoyé ${o.at}`} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        {cur.actions.map((a, i) => {
+                          const on = isOn(i);
+                          return (
+                            <div key={a.title} className="px-5 py-4 flex items-center gap-4 border-b" style={{ borderColor: C.line }}>
+                              <button role="checkbox" aria-checked={on} aria-label={a.title} onClick={() => setChecked((c) => ({ ...c, [key(i)]: !on }))}
+                                className="size-5 rounded-[5px] border grid place-items-center shrink-0 transition-colors"
+                                style={on ? { background: C.brand, borderColor: C.brand, color: "#fff" } : { borderColor: "#CFCEC8" }}>
+                                {on && <Icon name="check" size={12} stroke={2.6} />}
+                              </button>
+                              <span className="size-9 rounded-[8px] border grid place-items-center shrink-0" style={{ borderColor: C.line, color: C.ink2 }}><Icon name={a.type === "clic" ? "lock" : a.type === "decalage" ? "clock" : "bolt"} size={15} /></span>
+                              <span className={`flex-1 min-w-0 transition-opacity ${on ? "" : "opacity-45"}`}>
+                                <span className="block text-[15px] font-medium">{a.title}</span>
+                                <span className="block text-[13px] truncate" style={{ color: C.muted }}>{DEST[a.to]} · {addr[a.to]}</span>
+                              </span>
+                              <button onClick={() => setOpenMsg(i)} className="h-9 px-3 rounded-[8px] border text-[13px] hover:bg-black/[.02] transition-colors" style={{ borderColor: C.line }}>Lire</button>
+                            </div>
+                          );
+                        })}
+                        <div className="px-5 py-4 flex flex-wrap items-center justify-end gap-2">
+                          <Menu align="right" width={250} items={["Je suis déjà couvert", "C'est trop cher", "Je ne crois pas à la prévision"].map((r) => ({ label: r, onClick: () => decline(r) }))}
+                            trigger={(o, t) => <button onClick={t} aria-expanded={o} className="h-10 px-4 rounded-[10px] text-[14px] hover:bg-black/[.03]" style={{ color: C.ink2 }}>Ne rien faire</button>} />
+                          <button onClick={approve} disabled={!nOn || sending}
+                            className="h-10 px-5 rounded-[10px] text-white text-[14px] font-medium inline-flex items-center gap-2 transition-all active:scale-[.98] disabled:opacity-40 hover:brightness-110" style={{ background: C.brand }}>
+                            {sending ? <><Icon name="refresh" size={14} className="spin" />Envoi…</> : <>Valider et envoyer {nOn}<Icon name="arrowright" size={14} /></>}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </Section>
+              </>
+            )}
+
+            {/* =============================== ÉCONOMIES =============================== */}
+            {view === "savings" && (
+              <>
+                <Section title="Cette semaine" delay={40}>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <Stat label="Prix au pic" value={`${peakPrice} €`} sub={`par MWh · contrat ${client.contract_price} €`} />
+                    <Stat label="Exposé au marché" value={`${exposed} MW`} sub={`sur ${client.mw} MW · ${client.covered_pct} % à prix fixe`} />
+                    <Stat label="Surcoût sans action" value={`+${eur(top.cost.without)}`} sub={top.site} />
+                    <Stat label="Économie possible" value={eur(top.cost.savings)} sub="avec le plan" accent />
+                  </div>
+                </Section>
+                <Divider />
+                <Section title="Backtest été 2026" delay={140}>
+                  <div className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 border-b text-[15px] font-medium flex justify-between" style={{ background: C.soft, borderColor: C.line }}>Arrêts rejoués sur données non vues <span className="text-[13px] font-normal" style={{ color: C.muted }}>chiffres de démonstration</span></div>
+                    {[["Golfech", "vu 4 jours avant", "pos"], ["Bugey", "vu 3 jours avant", "pos"], ["Nogent-sur-Seine", "vu 2 jours avant", "pos"], ["Chooz", "pas d'arrêt, pas d'alerte", "neutral"]].map(([n, s, k]) => (
+                      <div key={n} className="px-5 py-4 flex items-center gap-4 border-b last:border-b-0 text-[14px]" style={{ borderColor: C.line }}>
+                        <span className="flex-1 font-medium">{n}</span><span style={{ color: C.muted }}>{s}</span><Impact kind={k as "pos" | "neutral"} label={k === "pos" ? "Anticipé" : "Correct"} />
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              </>
+            )}
+
+            {/* =============================== HISTORIQUE =============================== */}
+            {view === "history" && (
+              <Section title="Décisions et envois" delay={40}>
+                <div className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+                  {decisions.length === 0 ? <p className="px-5 py-10 text-center text-[14px]" style={{ color: C.muted }}>Aucune décision pour l&apos;instant.</p> : decisions.map((x, i) => (
+                    <div key={i} className="fade px-5 py-4 flex items-center gap-4 border-b last:border-b-0 text-[14px]" style={{ borderColor: C.line }}>
+                      <span className="size-9 rounded-[8px] border grid place-items-center" style={{ borderColor: C.line }}><Icon name={x.action === "validé" ? "check" : "x"} size={15} /></span>
+                      <span className="flex-1"><span className="block font-medium">{x.site} · {x.action === "validé" ? "plan validé" : "aucune action"}</span><span className="block text-[13px]" style={{ color: C.muted }}>{x.reason ?? outbox.filter((o) => o.site === x.site).map((o) => o.title).join(" · ")}</span></span>
+                      <span className="tabular text-[13px]" style={{ color: C.muted }}>{x.at}</span>
+                    </div>
+                  ))}
                 </div>
-                <div className="flex-1 min-w-0 overflow-x-auto"><div className="relative min-w-[620px] grid grid-cols-10 gap-1.5">
-                  <span className="absolute -top-1 -bottom-1 w-[calc(10%-5.4px)] rounded-[8px] border-[1.5px] border-black pointer-events-none transition-[left] duration-500 ease-out" style={{ left: `calc(${day * 10}% + ${day * 0.15}px)` }} />
-                  {cur.days.map((x, i) => {
-                    const hot = x.p_over >= 0.6, ev = i === evIdx && !calm;
-                    return (
-                      <button key={x.date} data-zone={`day-${i}`} onClick={() => pickDay(i)} className={`relative h-[58px] rounded-[7px] px-2 py-1.5 flex flex-col justify-between text-left transition-colors ${i <= day ? "bg-soft" : "bg-white hover:bg-[#FAFAFB]"}`}>
-                        <span className="flex justify-between items-center text-[10.5px] text-muted tabular"><span>{frDate(x.date).split(" ").slice(0, 2).join(" ")}</span>{ev && <span className="size-1.5 rounded-full" style={{ background: ALERT }} />}</span>
-                        <span className="text-[13px] font-semibold tabular" style={{ color: hot ? ALERT : undefined }}>{Math.round(x.p_over * 100)}%</span>
-                        <span className="h-[3px] rounded-[1px] bg-[#E6E6E8] overflow-hidden"><span className="block h-full transition-all duration-500" style={{ width: `${x.p_over * 100}%`, background: hot ? ALERT : "#0E0E10" }} /></span>
-                      </button>
-                    );
-                  })}
-                </div></div>
-              </div>
-            </section>
-          </div>
-        )}
-      </div>
+              </Section>
+            )}
 
-      {/* ================= DÉMARRAGE ================= */}
-      <div className={`fixed inset-0 z-[80] bg-white grid place-items-center transition-opacity duration-700 ${live ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-hidden={live}>
-        <div className="w-[320px] flex flex-col gap-6">
-          <div className="flex items-center gap-3"><LogoMark size={26} /><span className="text-[18px] font-semibold tracking-[-0.01em]">Amont</span></div>
-          <div>
-            <p className="text-[20px] font-semibold tracking-[-0.02em]">Préparation de votre espace</p>
-            <p className="text-[13px] text-muted mt-1">{client.name} · {client.mw} MW · {client.city}</p>
+            {/* =============================== ALERTES =============================== */}
+            {view === "alerts" && (
+              <Section title="Toutes les alertes" delay={40}>
+                <AlertList title="Alertes des 10 prochains jours" alerts={alerts} />
+              </Section>
+            )}
           </div>
-          <div className="flex flex-col gap-2.5">
-            {BOOT.map((b, i) => (
-              <div key={b} className={`flex items-center gap-3 text-[13px] transition-opacity duration-300 ${i <= boot ? "opacity-100" : "opacity-25"}`}>
-                <span className="size-[18px] rounded-full grid place-items-center shrink-0 transition-colors duration-300" style={{ background: i < boot ? LIME : "#F2F3F5" }}>
-                  {i < boot ? <Icon name="check" size={11} stroke={2.8} /> : i === boot ? <Icon name="refresh" size={10} className="spin" /> : null}
-                </span>
-                {b}
-              </div>
-            ))}
-          </div>
-          <div className="h-[3px] rounded-[2px] bg-soft overflow-hidden"><span className="block h-full bg-black transition-all duration-300" style={{ width: `${(boot / BOOT.length) * 100}%` }} /></div>
-        </div>
+        </main>
       </div>
 
       {/* ================= MESSAGE ================= */}
       {openMsg !== null && cur.actions[openMsg] && (
         <div className="fixed inset-0 z-[60] grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={cur.actions[openMsg].title}>
-          <button className="fade absolute inset-0 bg-black/30 backdrop-blur-[2px] cursor-default" onClick={() => setOpenMsg(null)} aria-label="Fermer" />
-          <div className="pop relative w-full max-w-[500px] bg-white rounded-[12px] border border-line p-6 flex flex-col gap-4 shadow-pop">
+          <button className="fade absolute inset-0 bg-black/25 cursor-default" onClick={() => setOpenMsg(null)} aria-label="Fermer" />
+          <div className="pop relative w-full max-w-[520px] bg-white rounded-[16px] border p-6 flex flex-col gap-4 shadow-pop" style={{ borderColor: C.line }}>
             <div className="flex items-start justify-between gap-4">
-              <div><p className="text-[12px] text-muted">{DEST[cur.actions[openMsg].to]} · {addr[cur.actions[openMsg].to]}</p><h3 className="text-[18px] font-semibold tracking-[-0.01em] mt-1">{cur.actions[openMsg].title}</h3></div>
-              <button onClick={() => setOpenMsg(null)} aria-label="Fermer" className="size-8 rounded-[8px] border border-line grid place-items-center hover:border-ink transition-colors"><Icon name="x" size={13} /></button>
+              <div><p className="text-[13px]" style={{ color: C.muted }}>{DEST[cur.actions[openMsg].to]} · {addr[cur.actions[openMsg].to]}</p><h3 className="text-[19px] font-semibold mt-1">{cur.actions[openMsg].title}</h3></div>
+              <button onClick={() => setOpenMsg(null)} aria-label="Fermer" className="size-8 rounded-[8px] border grid place-items-center" style={{ borderColor: C.line }}><Icon name="x" size={13} /></button>
             </div>
             <textarea value={drafts[key(openMsg)] ?? cur.actions[openMsg].text} onChange={(e) => setDrafts((x) => ({ ...x, [key(openMsg)]: e.target.value }))} rows={5} aria-label="Message"
-              className="w-full rounded-[8px] border border-line p-3 text-[13.5px] leading-relaxed outline-none focus:border-ink focus:ring-4 focus:ring-black/[.04] transition-all resize-none" />
-            <div className="flex justify-end"><button onClick={() => setOpenMsg(null)} className="h-9 px-4 rounded-[8px] bg-black text-white text-[12.5px] font-medium hover:bg-[#26272B] transition-colors">Enregistrer</button></div>
+              className="w-full rounded-[10px] border p-3.5 text-[14px] leading-relaxed outline-none transition-all resize-none focus:ring-4" style={{ borderColor: C.line, ["--tw-ring-color" as string]: C.brandSoft }} />
+            <div className="flex justify-end"><button onClick={() => setOpenMsg(null)} className="h-10 px-4 rounded-[10px] text-white text-[14px] font-medium" style={{ background: C.brand }}>Enregistrer</button></div>
           </div>
         </div>
       )}
 
-      {/* ================= HISTORIQUE ================= */}
-      {history && (
-        <div className="fixed inset-0 z-[60] flex justify-end" role="dialog" aria-modal="true" aria-label="Historique">
-          <button className="fade absolute inset-0 bg-black/25 cursor-default" onClick={() => setHistory(false)} aria-label="Fermer" />
-          <div className="slidein relative w-full max-w-[420px] h-full bg-white border-l border-line flex flex-col">
-            <div className="h-14 px-5 flex items-center justify-between border-b border-line">
-              <h2 className="text-[15px] font-semibold">Historique</h2>
-              <button onClick={() => setHistory(false)} aria-label="Fermer" className="size-8 rounded-[8px] border border-line grid place-items-center hover:border-ink transition-colors"><Icon name="x" size={13} /></button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-5 py-3">
-              {decisions.length === 0 ? <p className="text-[13px] text-muted py-10 text-center">Aucune décision pour l&apos;instant.</p> : decisions.map((x, i) => (
-                <div key={i} className="py-3.5 border-b border-line last:border-b-0">
-                  <div className="flex items-center gap-2 text-[13px]">
-                    <span className="size-2 rounded-full" style={{ background: x.action === "validé" ? LIME : "#C9CBD0" }} />
-                    <span className="font-medium flex-1">{x.site} · {x.action === "validé" ? "plan validé" : "rien fait"}</span>
-                    <span className="text-muted tabular text-[12px]">{x.at}</span>
-                  </div>
-                  {x.reason && <p className="text-[12px] text-muted mt-1 pl-4">{x.reason}</p>}
-                  {outbox.filter((o) => o.site === x.site).map((o) => <p key={o.id} className="text-[12px] text-ink2 mt-1 pl-4 truncate">{o.title} → {o.to}</p>)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
+      {/* ================= ASSISTANT ================= */}
       <Spotlight zone={agentOpen ? zone : null} />
-      {agentOpen && live && (
+      {agentOpen ? (
         <Agent runKey={agentRun} steps={tour} answer={answer} suggestions={SUGGEST} onZone={setZone}
-          onClose={() => setAgentOpen(false)} onValidate={approve} canValidate={!calm && !decided} side={zone === "cost" || zone === "plan" || zone === "map" || zone === "market" ? "left" : "right"} />
-      )}
-      {!agentOpen && live && (
-        <button onClick={() => setAgentOpen(true)} className="pop fixed z-50 right-5 bottom-[104px] h-11 pl-2 pr-4 rounded-[10px] bg-black text-white text-[13px] font-medium inline-flex items-center gap-2.5 shadow-pop hover:bg-[#26272B] transition-colors">
-          <span className="size-7 rounded-full bg-white/10 grid place-items-center"><LogoMark size={12} /></span>Demander à l&apos;agent
+          onClose={() => setAgentOpen(false)} onValidate={() => { setFocus(top.site); setView("plan"); setTimeout(approve, 0); }} canValidate={top.status !== "calme" && !decisions.some((d) => d.site === top.site)} side="right" />
+      ) : (
+        <button onClick={() => { setAgentOpen(true); setAgentRun((k) => k + 1); }}
+          className="no-print pop fixed z-50 right-6 bottom-6 h-12 pl-2 pr-4 rounded-[12px] text-white text-[14px] font-medium inline-flex items-center gap-2.5 shadow-pop hover:brightness-110 transition-all" style={{ background: C.brand }}>
+          <span className="size-8 rounded-[8px] bg-white/15 grid place-items-center"><LogoMark size={14} /></span>Expliquez-moi ma semaine
         </button>
       )}
 
       {toast && (
-        <div className="slidein fixed bottom-5 right-5 z-50 max-w-[min(420px,calc(100vw-32px))] bg-black text-white rounded-[10px] pl-4 pr-2 py-2 flex items-center gap-3 shadow-pop" role="status">
-          <span className="size-2 rounded-full shrink-0" style={{ background: LIME }} />
-          <span className="text-[13px] leading-snug">{toast}</span>
+        <div className="slidein fixed bottom-24 right-6 z-50 max-w-[min(420px,calc(100vw-32px))] text-white rounded-[12px] pl-4 pr-2 py-2.5 flex items-center gap-3 shadow-pop" style={{ background: C.ink }} role="status">
+          <span className="size-2 rounded-full shrink-0" style={{ background: C.sun }} />
+          <span className="text-[13.5px] leading-snug">{toast}</span>
           <button onClick={() => setToast(null)} aria-label="Fermer" className="size-7 rounded-[6px] grid place-items-center hover:bg-white/10 shrink-0"><Icon name="x" size={13} /></button>
         </div>
       )}
@@ -444,29 +477,83 @@ export default function Dashboard() {
   );
 }
 
-const INK_OR = (p: number) => (p >= 0.6 ? ALERT : "#0E0E10");
-
-function Card({ title, icon, children, cls = "", delay = 0, right, zone }: { zone?: string; title: string; icon: Parameters<typeof Icon>[0]["name"]; children: React.ReactNode; cls?: string; delay?: number; right?: React.ReactNode }) {
+/* ================= éléments ================= */
+function Section({ title, children, delay = 0 }: { title: string; children: ReactNode; delay?: number }) {
   return (
-    <section data-zone={zone} className={`card p-4 flex flex-col gap-2 min-w-0 ${cls}`} style={{ animationDelay: `${delay - 1.5}s` }}>
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="flex items-center gap-2 text-[12px] text-muted min-w-0"><Icon name={icon} size={14} /><span className="truncate">{title}</span></span>
-        {right}
-      </div>
+    <section className="rise" style={{ animationDelay: `${delay}ms` }}>
+      <h2 className="text-[18px] font-semibold tracking-[-0.01em] mb-4">{title}</h2>
       {children}
     </section>
   );
 }
+const Divider = () => <hr className="my-11 border-0 h-px" style={{ background: C.line }} />;
 
-function Gauge({ v, min, max, mark }: { v: number; min: number; max: number; mark: number }) {
-  const P = (x: number) => Math.min(100, Math.max(0, ((x - min) / (max - min)) * 100));
-  const over = v > mark;
+function Panel({ title, children, zone }: { title: string; children: ReactNode; zone?: string }) {
   return (
-    <div className="relative h-6 mt-1">
-      <span className="absolute inset-x-0 top-2.5 h-1.5 rounded-[2px] bg-soft" />
-      <span className="absolute left-0 top-2.5 h-1.5 rounded-[2px] transition-all duration-500" style={{ width: `${P(v)}%`, background: over ? ALERT : "#0E0E10" }} />
-      <span className="absolute top-1 w-px h-4 bg-black/40" style={{ left: `${P(mark)}%` }} />
-      <span className="absolute -bottom-1.5 text-[10px] text-muted -translate-x-1/2 tabular" style={{ left: `${P(mark)}%` }}>{mark} °C</span>
+    <div data-zone={zone} className="rounded-[14px] border overflow-hidden flex flex-col" style={{ borderColor: C.line }}>
+      <div className="px-5 py-4 text-[15px] font-medium border-b" style={{ background: C.soft, borderColor: C.line }}>{title}</div>
+      <div className="p-5 flex-1">{children}</div>
     </div>
+  );
+}
+
+function Stat({ label, value, sub, accent = false }: { label: string; value: string; sub: string; accent?: boolean }) {
+  return (
+    <div className="rounded-[14px] border p-5 flex flex-col gap-2" style={{ borderColor: accent ? C.brand : C.line, background: accent ? C.brandSoft : "#fff" }}>
+      <span className="text-[13.5px]" style={{ color: accent ? C.brand : C.muted }}>{label}</span>
+      <span className="text-[30px] font-semibold tracking-[-0.03em] tabular leading-none" style={{ color: accent ? C.brand : C.ink }}>{value}</span>
+      <span className="text-[13px]" style={{ color: C.muted }}>{sub}</span>
+    </div>
+  );
+}
+
+function Impact({ kind, label }: { kind: "neg" | "pos" | "neutral"; label?: string }) {
+  const col = kind === "neg" ? C.neg : kind === "pos" ? C.ok : C.neutral;
+  return (
+    <span className="flex flex-col items-end gap-0.5 shrink-0">
+      {!label && <span className="text-[13px]" style={{ color: C.ink2 }}>Impact</span>}
+      <span className="flex items-center gap-1.5 text-[13px]" style={{ color: col }}>
+        <span className="size-1.5 rounded-[1px]" style={{ background: col }} />{label ?? (kind === "neg" ? "Négatif" : kind === "pos" ? "Positif" : "Neutre")}
+      </span>
+    </span>
+  );
+}
+
+type AlertItem = { id: string; zone?: string; icon: IconName; title: string; sub: string; impact: "neg" | "pos" | "neutral"; go: () => void };
+function AlertList({ title, alerts }: { title: string; alerts: AlertItem[] }) {
+  return (
+    <div data-zone="alerts" className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+      <div className="px-5 py-4 text-[15px] font-medium border-b" style={{ background: C.soft, borderColor: C.line }}>{title}</div>
+      {alerts.map((a, i) => (
+        <button key={a.id} data-zone={a.zone} onClick={a.go} className="rise w-full px-5 py-4 flex items-center gap-4 border-b last:border-b-0 text-left hover:bg-black/[.015] transition-colors" style={{ borderColor: C.line, animationDelay: `${300 + i * 60}ms` }}>
+          <span className="size-10 rounded-[9px] border grid place-items-center shrink-0 bg-white" style={{ borderColor: C.line, color: C.ink2 }}><Icon name={a.icon} size={17} stroke={1.5} /></span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-medium">{a.title}</span>
+            <span className="block text-[13.5px] truncate" style={{ color: C.muted }}>{a.sub}</span>
+          </span>
+          <Impact kind={a.impact} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Icône météo selon le risque : soleil (canicule), soleil voilé, nuage. */
+function WeatherIcon({ p }: { p: number }) {
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4, r1 = 10.5, r2 = 14;
+    return <line key={i} x1={16 + Math.cos(a) * r1} y1={16 + Math.sin(a) * r1} x2={16 + Math.cos(a) * r2} y2={16 + Math.sin(a) * r2} stroke={C.sun} strokeWidth="1.6" strokeLinecap="round" />;
+  });
+  if (p >= 0.6) return (
+    <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6.5" fill="none" stroke={C.sun} strokeWidth="1.6" />{rays}
+      <path d="M24.5 23.5c.9 1 .9 2.4 0 3.2-.9-.8-.9-2.2 0-3.2z" fill={C.heat} /></svg>
+  );
+  if (p >= 0.4) return (
+    <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(-3 -3)"><circle cx="16" cy="16" r="5.5" fill="none" stroke={C.sun} strokeWidth="1.6" />{rays.slice(4, 8)}</g>
+      <path d="M12 26h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.6A3.2 3.2 0 0 0 12 26z" fill="#fff" stroke="#6E6D68" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+  );
+  return (
+    <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 24h14a5 5 0 0 0 0-10 7 7 0 0 0-13.4 2A4 4 0 0 0 9 24z" fill="none" stroke="#6E6D68" strokeWidth="1.6" strokeLinejoin="round" />
+      {p < 0.2 && <><line x1="12" y1="27" x2="11" y2="29.5" stroke={C.rain} strokeWidth="1.5" strokeLinecap="round" /><line x1="17" y1="27" x2="16" y2="29.5" stroke={C.rain} strokeWidth="1.5" strokeLinecap="round" /></>}</svg>
   );
 }
