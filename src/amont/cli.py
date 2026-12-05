@@ -254,7 +254,9 @@ def cmd_ask(args):
         out["run_id"], out["trace_id"], out["cost_usd"], spent + out["cost_usd"], mistral.budget()))
     print("trace : %s" % (tracer.url() or "no-op (clés Langfuse absentes) : %d spans, %d scores en mémoire"
                           % (len(tracer.spans), len(tracer.scores))), "|", json.dumps(sent, ensure_ascii=False))
-    if out["status"] == "proposal":
+    if out["status"] == "proposal" and fixture is not None:
+        print("Proposition de démonstration (mode fixture) : run non stocké, donc rien à valider ; rien n'est envoyé.")
+    elif out["status"] == "proposal":
         print("Proposition seulement : rien n'est envoyé. Valider : bin/amont approve %s --by <nom>" % out["run_id"])
     return 0
 

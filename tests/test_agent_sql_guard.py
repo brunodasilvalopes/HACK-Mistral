@@ -47,3 +47,25 @@ def test_clickhouse_readonly_refuses_writes():
         ch.query_json("INSERT INTO amont.approvals (run_id) VALUES ('test-readonly')", readonly=True)
     with pytest.raises(RuntimeError):
         ch.query_json("SELECT * FROM url('http://127.0.0.1:1/x', CSV, 'a String')", readonly=True)
+
+
+COMMA_AND_HIDDEN = [
+    "SELECT * FROM amont.risk AS r, amont.approvals AS a",
+    "SELECT * FROM amont.risk r,amont.runs",
+    "SELECT * FROM amont.risk, approvals",
+    "SELECT * FROM amont.risk WHERE run_id IN (SELECT run_id FROM amont.risk, amont.agent_outputs)",
+    "SELECT (SELECT count() FROM amont.risk) AS n, amont.approvals.run_id FROM amont.risk",
+    "SELECT * FROM amont.risk LEFT ARRAY JOIN amont.approvals",
+]
+
+
+@pytest.mark.parametrize("sql", COMMA_AND_HIDDEN)
+def test_filter_checks_every_table_not_only_the_first(sql):
+    with pytest.raises(agents.SqlRefused):
+        agents.check_sql(sql)
+
+
+@pytest.mark.parametrize("sql", [agents.DATA_SQL, agents.SCORES_SQL % "2023-08-20",
+                                 "SELECT r.q50 FROM amont.risk AS r, amont.forecasts AS f WHERE r.run_id = f.run_id"])
+def test_filter_accepts_allowed_queries(sql):
+    agents.check_sql(sql)

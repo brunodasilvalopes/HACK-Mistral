@@ -125,8 +125,11 @@ bin/amont ask "…" --as-of 2023-08-20 --offline --no-llm     # fixture synthét
 `amont ask` enchaîne, **dans un ordre imposé par le code** (le LLM ne choisit pas les outils) :
 
 1. `orchestrator` — Mistral Large 4 (`mistral-large-4`, `reasoning_effort=low`), plan en JSON ; seule la centrale
-   est reprise (validée contre `config/plants.csv`), l'ordre et les échéances J+1…J+7 sont fixés en code.
-2. `data` — un SELECT filtré (`check_sql` : une requête, SELECT seul, tables `amont.*` autorisées, aucune fonction
+   est reprise (validée contre `config/plants.csv`), l'ordre et les échéances J+1…J+7 sont fixés en code. Si le
+   LLM **ou** la question vise une centrale absente de `config/plants.csv` (Bugey avant le J4, Tricastin…), le run
+   finit en `needs_human` « centrale non couverte », sans requête ni réponse sur une autre centrale.
+2. `data` — un SELECT filtré (`check_sql` : une requête, SELECT seul, **chaque** table des listes FROM/JOIN
+   — jointure par virgule comprise — et toute référence `amont.x` doivent être autorisées ; aucune fonction
    de table `url`/`file`/`remote`/`s3`…, rien qui contienne `timestral`), exécuté avec `readonly=1`.
 3. `forecast` — déterministe : la **dernière** prévision Timestral stockée pour (centrale, émission) dans `risk`
    (q10/q50/q90, `p_reg`, `p_proxy`) et les scores de `backtest_scores_asof(as_of)` (cibles `< as_of`).
@@ -140,7 +143,9 @@ Sorties : 5 lignes par `trace_id` dans `amont.agent_outputs` (modèle, tokens, c
 Coût calculé en code (`cost.py`, 0,7 $ / 2,1 $ par million de tokens) et passé en `costDetails` des générations ;
 plafond cumulé `AMONT_MISTRAL_BUDGET` (défaut 40 $, cumul lu dans `agent_outputs`). Scores attachés à la trace :
 `brier_h1`…`brier_h7` (Brier proxy de Timestral sur les cibles `< as_of`). **Aucun outil d'envoi** ;
-`amont approve` est la seule écriture dans `amont.approvals` (refus code 2 si le run est inconnu).
+`amont approve` est la seule écriture dans `amont.approvals` (refus code 2 si le run est inconnu, si l'on approuve
+un run qui n'est pas une `proposal` — le refus `--refuse` reste permis — ou si le run a déjà une décision). En mode
+`--offline`, rien n'est stocké et la CLI ne propose donc pas de `approve`.
 
 Langfuse : API publique d'ingestion en HTTP (`POST {LANGFUSE_HOST}/api/public/ingestion`, auth Basic), le SDK
 étant classé DO_NOT_INSTALL. Sans les trois clés, traceur **no-op déclaré** ; `--dump-trace fichier.json` écrit
@@ -157,6 +162,11 @@ Mesuré le 5 déc. 2026 vers 15:10 sur vps-ts (vrai ClickHouse, vrai Mistral, pr
 - Lot Langfuse (`--dump-trace`) : 1 trace, 6 spans (`orchestrator`, `data`, `forecast`, `critic`, `guardrail`,
   `writer`), 2 générations avec `costDetails`, 7 scores `brier_h*` ; ni la clé Mistral ni le mot de passe
   ClickHouse n'y figurent (0 occurrence).
+
+Corrections du testeur, mesurées vers 15:30 sur vps-ts : « Et pour Bugey, risque cette semaine ? » →
+`needs_human`, « centrale non couverte : bugey (centrales couvertes : golfech) » (run `ask-78d531aba2c8`) ;
+Golfech → `proposal` (run `ask-bc3bd2c305d6`) ; `approve` du run bloqué refusé (code 2), `approve` de la
+proposition +1 ligne, second `approve` du même run refusé (code 2, « déjà décidé »).
 
 ## Limites (J3)
 

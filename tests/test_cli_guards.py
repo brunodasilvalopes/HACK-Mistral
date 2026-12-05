@@ -85,3 +85,14 @@ def test_forecast_with_clickhouse_but_no_timestral_refuses_and_stores_nothing(mo
         forecast.ForecastUnavailable("timestral absent")))
     assert cli.main(["forecast", "--plant", "golfech", "--as-of", "2023-08-20"]) == 3
     assert stored == []
+
+
+def test_offline_ask_never_suggests_approve(monkeypatch, capsys):
+    from amont import mistral
+    monkeypatch.setattr(mistral, "available", lambda: False)
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    assert cli.main(["ask", "Golfech ?", "--as-of", "2023-08-20", "--offline"]) == 0
+    out = capsys.readouterr().out
+    assert "approve" not in out
+    assert "non stocké" in out

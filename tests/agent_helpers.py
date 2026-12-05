@@ -25,13 +25,17 @@ def good_payload():
 class FakeCH:
     """Faux ClickHouse : enregistre les requêtes et les insertions."""
 
-    def __init__(self, runs=()):
-        self.queries, self.inserts, self.runs = [], [], set(runs)
+    def __init__(self, runs=(), decided=()):
+        self.queries, self.inserts = [], []
+        self.runs = dict(runs) if isinstance(runs, dict) else {r: "proposal" for r in runs}
+        self.decided = set(decided)
 
     def query_json(self, sql, params=None, readonly=False):
         self.queries.append((sql, dict(params or {}), readonly))
         if "FROM amont.runs" in sql:
-            return [{"status": "proposal"}] if params["rid"] in self.runs else []
+            return [{"status": self.runs[params["rid"]]}] if params["rid"] in self.runs else []
+        if "FROM amont.approvals" in sql:
+            return [{"n": 1 if params["rid"] in self.decided else 0}]
         return []
 
     def insert_rows(self, table, rows):

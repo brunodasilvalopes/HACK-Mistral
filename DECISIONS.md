@@ -223,3 +223,8 @@ Décidé par l'équipe.
   dont on ne garde que le texte, `max_tokens` 1500 / 3000. Un texte vide est refusé (gabarit).
 - Langfuse par l'API d'ingestion HTTP (SDK DO_NOT_INSTALL) ; brier_h* = Brier proxy historique (cibles < as_of).
 - Pas d'utilisateur ClickHouse amont_agent : filtre SQL + `readonly=1` par requête.
+- Centrale non couverte (absente de `config/plants.csv`, nommée par le LLM ou reconnue dans la question parmi les
+  centrales françaises) : `needs_human`, jamais de repli sur Golfech. Question sans centrale : Golfech par défaut.
+- `amont approve` : approbation réservée aux runs `proposal` ; une seule décision par run (approbation ou refus).
+- `check_sql` contrôle chaque élément des listes FROM/JOIN et toute référence `amont.x` (ARRAY JOIN sur une colonne
+  refusé aussi : filtre strict, l'agent data n'en a pas besoin).

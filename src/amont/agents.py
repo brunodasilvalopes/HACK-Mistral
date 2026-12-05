@@ -26,6 +26,9 @@ _FORBIDDEN_WORDS = re.compile(r"\b(insert|alter|drop|create|truncate|delete|upda
 _TABLE_FUNCS = re.compile(r"\b(url|urlcluster|file|remote|remotesecure|s3|s3cluster|hdfs|mysql|postgresql|odbc|jdbc|"
                           r"executable|cluster|clusterallreplicas|input|azureblobstorage|gcs|mongodb|redis|sqlite|"
                           r"dictionary|merge|numbers|generaterandom)\s*\(", re.I)
+_CLAUSE_END = re.compile(r"\b(?:where|prewhere|group|order|limit|having|settings|union|format|join|inner|left|"
+                         r"right|full|cross|array|final|sample|on|using|global|any|all|asof|semi|anti|paste)\b|[()]",
+                         re.I)
 
 
 class SqlRefused(ValueError):
@@ -50,10 +53,24 @@ def check_sql(sql):
         raise SqlRefused("fonction de table interdite (url, file, remote, s3…)")
     if _FORBIDDEN_WORDS.search(s):
         raise SqlRefused("mot-clé interdit : %s" % _FORBIDDEN_WORDS.search(s).group(1))
-    for m in re.finditer(r"\b(?:from|join)\s+([A-Za-z_][\w.]*)", s, re.I):
-        name = m.group(1).lower()
+    # 1) toute référence amont.<x>, où qu'elle soit (colonne qualifiée, sous-requête…), doit viser une table permise
+    for m in re.finditer(r"\bamont\s*\.\s*([A-Za-z_]\w*)", s, re.I):
+        name = "amont." + m.group(1).lower()
         if name not in ALLOWED_TABLES:
             raise SqlRefused("table non autorisée : %s" % name)
+    # 2) chaque élément de chaque liste FROM/JOIN (jointure par virgule comprise) doit être une table permise
+    for m in re.finditer(r"\b(?:from|join)\b", s, re.I):
+        seg = s[m.end():]
+        end = _CLAUSE_END.search(seg)
+        seg = seg[:end.start()] if end else seg
+        for item in seg.split(","):
+            item = item.strip()
+            if not item or item.startswith("("):
+                continue  # sous-requête : vérifiée par son propre FROM
+            name = re.match(r"[A-Za-z_][\w.]*", item)
+            name = name.group(0).lower() if name else item.lower()
+            if name not in ALLOWED_TABLES:
+                raise SqlRefused("table non autorisée : %s" % name)
     return s
 
 
@@ -212,8 +229,18 @@ def writer_input(p, verdict):
 
 ORCH_SYSTEM = (
     "Tu es l'orchestrateur d'Amont (risque thermique des fleuves près des centrales). Réponds en JSON strict : "
-    '{"plant": "golfech" ou "bugey", "plan": ["data", "forecast", "critic", "writer"], "note": "<une phrase>"}. '
+    '{"plant": "<nom de la centrale visée par la question, en minuscules, ou vide>", '
+    '"plan": ["data", "forecast", "critic", "writer"], "note": "<une phrase>"}. '
     "Tu ne calcules aucun nombre ; les outils disponibles sont data, forecast, critic, writer, rien d'autre.")
+
+# Centrales nucléaires françaises reconnues dans la question (minuscules, sans accent) → nom canonique.
+FR_PLANTS = {"belleville": "belleville", "blayais": "blayais", "bugey": "bugey", "cattenom": "cattenom",
+             "chinon": "chinon", "chooz": "chooz", "civaux": "civaux", "cruas": "cruas", "dampierre": "dampierre",
+             "fessenheim": "fessenheim", "flamanville": "flamanville", "golfech": "golfech",
+             "gravelines": "gravelines", "nogent": "nogent", "paluel": "paluel", "penly": "penly",
+             "saint-alban": "saint-alban", "st-alban": "saint-alban", "saint alban": "saint-alban",
+             "saint-laurent": "saint-laurent", "st-laurent": "saint-laurent", "tricastin": "tricastin"}
+_EMPTY_PLANT = {"", "none", "null", "aucune", "inconnue", "inconnu", "?"}
 
 
 def parse_plan(text, known):
@@ -221,9 +248,31 @@ def parse_plan(text, known):
         obj = json.loads(text)
     except (ValueError, TypeError):
         obj = {}
-    plant = str(obj.get("plant", "")).lower()
-    return {"plant": plant if plant in known else None, "note": str(obj.get("note", ""))[:300],
+    if not isinstance(obj, dict):
+        obj = {}
+    plant = str(obj.get("plant") or "").strip().lower()
+    return {"plant": plant if plant in known else None, "requested": plant,
+            "note": str(obj.get("note", ""))[:300],
             "plan": list(TOOLS)}  # ordre forcé en code, quoi que dise le LLM
+
+
+def resolve_plant(plan, question, known):
+    """Centrale à traiter, ou (None, nom) si la question vise une centrale absente de config/plants.csv.
+    Jamais de repli silencieux sur une autre centrale que celle demandée."""
+    q = question.lower()
+    mentioned = [canon for key, canon in FR_PLANTS.items() if key in q]
+    uncovered = [m for m in mentioned if m not in known]
+    req = plan.get("requested") or ""
+    if req not in _EMPTY_PLANT and req not in known:
+        uncovered.insert(0, req)
+    if uncovered:
+        return None, uncovered[0]
+    if plan.get("plant"):
+        return plan["plant"], None
+    in_q = [m for m in mentioned if m in known]
+    if in_q:
+        return in_q[0], None
+    return ("golfech" if "golfech" in known else known[0]), None
 
 
 def _gen(tracer, name, llm, messages, spent, json_mode=False, max_tokens=400):
@@ -257,21 +306,31 @@ def ask(question, as_of, ch, tracer, llm=None, known_plants=("golfech", "bugey")
             r_plan = _gen(tracer, "orchestrator.llm", llm, msgs, spent, json_mode=True, max_tokens=1500)
             spent += r_plan["cost_details"]["total"]
         plan = parse_plan(r_plan["text"] if r_plan else "", known_plants)
-        plant = plan["plant"] or next((k for k in known_plants if k in question.lower()), "golfech")
-        plan["plant"] = plant
+        plant, uncovered = resolve_plant(plan, question, tuple(known_plants))
+        plan["plant"], plan["uncovered"] = plant or uncovered, uncovered
         record("orchestrator", 1, {"question": question, "as_of": as_of}, plan, r_plan)
+        not_covered = ("centrale non couverte : %s (centrales couvertes : %s)"
+                       % (uncovered, ", ".join(known_plants))) if uncovered else None
+        if uncovered:
+            plant = uncovered
 
         with tracer.span("data", kind="tool", input={"sql": DATA_SQL, "params": {"plant": plant, "as_of": as_of},
                                                      "readonly": 1}) as s:
-            d = data_agent(ch, plant, as_of) if fixture_payload is None else {"sql": DATA_SQL, "last_obs": []}
+            if not_covered:
+                d = {"sql": DATA_SQL, "last_obs": [], "skipped": not_covered}
+            else:
+                d = data_agent(ch, plant, as_of) if fixture_payload is None else {"sql": DATA_SQL, "last_obs": []}
             s["output"] = d
         record("data", 2, {"sql": DATA_SQL, "plant": plant, "as_of": as_of}, d)
 
         with tracer.span("forecast", kind="tool", input={"sql": FORECAST_SQL, "scores_sql": SCORES_SQL % as_of,
                                                          "plant": plant, "as_of": as_of}) as s:
-            p = fixture_payload if fixture_payload is not None else forecast_agent(ch, plant, as_of)
+            if not_covered:
+                p = None
+            else:
+                p = fixture_payload if fixture_payload is not None else forecast_agent(ch, plant, as_of)
             if p is None:
-                s["output"] = {"error": "aucune prévision Timestral stockée pour cette émission"}
+                s["output"] = {"error": not_covered or "aucune prévision Timestral stockée pour cette émission"}
             else:
                 errs = payload_mod.validate(p)
                 if errs:
@@ -282,7 +341,7 @@ def ask(question, as_of, ch, tracer, llm=None, known_plants=("golfech", "bugey")
         with tracer.span("critic", kind="agent", input={"rules": {"max_band_c": MAX_BAND_C, "min_n": MIN_N}}) as s:
             if p is None:
                 verdict = {"status": "needs_human", "ok_horizons": [], "per_horizon": [],
-                           "rules": {}, "reason": "pas de prévision stockée"}
+                           "rules": {}, "reason": not_covered or "pas de prévision stockée"}
             else:
                 verdict = critic(p)
             with tracer.span("guardrail", kind="guardrail",
@@ -303,6 +362,9 @@ def ask(question, as_of, ch, tracer, llm=None, known_plants=("golfech", "bugey")
                 problems = check_text(r_w["text"], p, verdict)
                 if not problems:
                     text, source = r_w["text"].strip(), "llm_verified"
+            if text is None and not_covered:
+                text = ("Pas de proposition : %s. Amont ne répond pas sur une autre centrale à la place. "
+                        "Décision humaine requise." % not_covered)
             if text is None:
                 text = template_text(p, verdict) if p else (
                     "Pas de proposition : aucune prévision Timestral stockée pour %s au %s. Décision humaine "
@@ -333,6 +395,14 @@ def approve(ch, run_id, by, refuse=False, comment=""):
     rows = ch.query_json("SELECT status FROM amont.runs WHERE run_id = {rid:String}", params={"rid": run_id})
     if not rows:
         raise LookupError("run inconnu : %s" % run_id)
-    row = {"run_id": run_id, "decision": "refused" if refuse else "approved", "decided_by": by, "comment": comment}
+    status = rows[0].get("status")
+    if not refuse and status != "proposal":
+        raise ValueError("run %s au statut %s : seule une proposition peut être approuvée (refus permis)"
+                         % (run_id, status))
+    done = ch.query_json("SELECT count() AS n FROM amont.approvals WHERE run_id = {rid:String}",
+                         params={"rid": run_id})
+    if done and int(done[0].get("n") or 0) > 0:
+        raise ValueError("run %s déjà décidé : une seule décision par run" % run_id)
+    row ={"run_id": run_id, "decision": "refused" if refuse else "approved", "decided_by": by, "comment": comment}
     ch.insert_rows("amont.approvals", [row])
     return row
