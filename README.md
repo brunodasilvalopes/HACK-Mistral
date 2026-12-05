@@ -7,8 +7,36 @@ une validation humaine obligatoire avant toute action.
 > État au J2 (5 déc. 2026, 14:58, après correctif d'alignement) : backtest Golfech 2022–2023 mesuré, Timestral-28M
 > bat la persistance à toutes les échéances (MAE et Brier proxy, n = 244), **mais n'anticipe pas** le début de
 > l'épisode d'août 2023 (délai 0) ; voir « Backtest (J2) » et « Limites (J2) ».
-> J3 (15:10) : cinq agents Mistral en ordre imposé, Critique bloquant, `amont approve` ; Langfuse en no-op faute de
-> clés (voir « Agents (J3) » et « Limites (J3) »).
+> J3 (15:25) : cinq agents Mistral Large 4 en ordre imposé, Critique bloquant, `amont approve`, **traces réelles dans
+> Langfuse** (OpenTelemetry) avec coût par run et scores. Run de référence : `ask-b263c7ec8f9b`, trace
+> `b356e8a6e4034672a43fdc3efc0815cf`, 9 observations (agent, outils, garde-fou, 2 générations), 0,0034 $, validé
+> par un humain.
+
+## Démo en 3 minutes
+
+1. **La question** : `bin/amont ask "Quel risque pour Golfech la semaine prochaine ?" --as-of 2023-08-20`
+   (rejeu de la canicule d'août 2023 ; aucune donnée postérieure au 20 août n'est lue).
+2. **Le plan de l'orchestrateur** (Mistral Large 4) : `orchestrator → data → forecast → critic → writer`, affiché en tête.
+3. **Le SQL et la prévision** : la requête de l'agent Données (lecture seule) et le run Timestral-28M stocké dans
+   `amont.forecasts` (`created_at`, `model_size`) ; `bin/amont sql "SELECT … FROM amont.risk …"`.
+4. **La décision avec sa fourchette** : q10–q50–q90 et P(T > seuil) par échéance ; la Critique **bloque** J+6 et J+7
+   (fourchette > 4 °C) ; le Rédacteur ne reprend que des nombres calculés en SQL.
+5. **La trace Langfuse** du run, avec latence et coût ; puis `bin/amont approve <run_id> --by bruno` (seule écriture
+   dans `amont.approvals`).
+
+Chiffres du backtest (étés 2022–2023, 244 émissions par échéance) : MAE Timestral 0,63 °C à J+1 contre 0,90 °C pour la
+persistance, et meilleur à toutes les échéances J+1…J+10 ; Brier (seuil proxy 25 °C) 0,036 contre 0,082 à J+1.
+
+## Ce qui a été construit pendant le hackathon (5 déc. 2026)
+
+Tout ce dépôt : cadrage, chargeurs Hub'Eau et Open-Meteo, schéma ClickHouse (base `amont`, ~35 000 prévisions),
+intégration Timestral (serveur `vps-ts`, CPU), backtest et vues SQL, cinq agents Mistral, traçage Langfuse en
+OpenTelemetry, validation humaine. Seul le code de Timestral (Mistral, Apache-2.0) est tiers ; les SDK Mistral,
+Langfuse et clickhouse-connect ne sont **pas** utilisés (appels HTTP en bibliothèque standard).
+
+**Limites assumées** : pas de série de température 2026 (backtest 2022–2023 sur un proxy amont) ; Timestral appelé en
+Python sur le serveur puis inséré dans ClickHouse (pas d'UDF SQL) ; une seule série de fleuve ; Bugey et le scénario
+en euros non branchés ; Timestral n'anticipe pas le début de l'épisode d'août 2023 (délai 0).
 
 ## Ce qui est mesuré, et ce qui ne l'est pas
 
