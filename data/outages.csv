@@ -1,0 +1,7 @@
+plant,unit,start_ts,end_ts,kind,reason,announced_ts,source_url,source_url_2,status,validated_by,note
+golfech,2,2026-06-22T23:45,2026-07-02,arrêt,chaleur (Garonne),2026-06-22,https://www.lepetitjournal.net/82-tarn-et-garonne/2026/06/23/centrale-de-golfech-lunite-n2-a-larret-en-raison-de-la-chaleur/,https://cligolfech.org/actualites/surete-nucleaire/journal-de-garonne-a-golfech-edition-2026-article,à_vérifier,,candidat issu de la recherche ; EDF annonçait 28 °C pour le 23 juin
+golfech,2,2026-07-09,,arrêt,chaleur (Garonne),,https://cligolfech.org/actualites/surete-nucleaire/journal-de-garonne-a-golfech-edition-2026-article,,à_vérifier,,candidat ; période jusqu'au 26 juillet à préciser
+golfech,2,2026-07-29,2026-07-30,arrêt,chaleur (Garonne),,https://cligolfech.org/actualites/surete-nucleaire/journal-de-garonne-a-golfech-edition-2026-article,,à_vérifier,,candidat
+golfech,2,2026-08-08,,arrêt,chaleur (Garonne),,https://cligolfech.org/actualites/surete-nucleaire/journal-de-garonne-a-golfech-edition-2026-article,,à_vérifier,,candidat
+bugey,3,2026-06-25,2026-07-03,arrêt,chaleur (Rhône),,https://www.edf.fr/actualites-des-unites-de-production-de-la-centrale-nucleaire-du-bugey,,à_vérifier,,candidat
+bugey,3,2026-08-11T23:59,,arrêt,chaleur (Rhône à 26 °C),,https://www.edf.fr/actualites-des-unites-de-production-de-la-centrale-nucleaire-du-bugey,,à_vérifier,,candidat
