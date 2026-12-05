@@ -31,8 +31,16 @@ bin/amont accept-j1 --run                                # acceptation J1 en une
 
 Codes de sortie : `0` fait ; `2` saisie invalide (centrale absente de `config/plants.csv`, date hors format
 AAAA-MM-JJ) ; `3` Timestral indisponible ou révision non épinglée ; `4` ClickHouse non joignable (rien n'est
-chargé ni stocké). `amont load` sans `--files-only` rend `4` si les tables ne sont pas chargées. `amont forecast`
-vérifie ClickHouse **avant** de lancer Timestral, pour ne pas calculer une prévision qui ne serait pas stockée.
+chargé ni stocké) ; `5` contexte trop pauvre (rien n'est lancé ni stocké). `amont load` sans `--files-only` rend
+`4` si les tables ne sont pas chargées. `amont forecast` vérifie ClickHouse **avant** de lancer Timestral, pour ne
+pas calculer une prévision qui ne serait pas stockée.
+
+`amont forecast` **refuse** (code `5`) une émission dont le contexte a moins de 60 jours mesurés sur les 90 derniers,
+ou dont la dernière mesure date de plus de 2 jours : Timestral remplace les NaN par 0 et rendrait une « prévision »
+à 0 °C (ex. émission 2026-07-15, la série Hub'Eau s'arrêtant le 2023-10-10). `context_days` = jours **mesurés** sur
+les 365 du contexte, `context_last_obs` = date de la dernière mesure. `--covariate gfs` (défaut) donne au modèle
+l'air GFS sur le contexte (`previous_day1`, run émis la veille, sans fuite) et sur l'horizon (`previous_day(h+1)`) ;
+`--covariate none` prévoit sans météo, pour la comparaison du J2.
 
 Les CSV de `data/derived/` sont identiques octet pour octet quel que soit le Python ≥ 3.9 (moyennes en
 `math.fsum`, testé en comparant le Python d'Anaconda et `/usr/bin/python3`).

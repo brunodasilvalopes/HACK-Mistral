@@ -144,3 +144,28 @@ constructeur n'a **rien installé** lui-même (ni sur le Mac ni sur le serveur) 
 - Sur le Mac, `safetensors` manque : timestral n'y tournerait pas sans un nouveau vet-repo ; `accept-j1` le dit.
 - Une prévision concurrente (le noyau, 13:24:26 UTC) a faussé le premier comptage (0 → 20 → 30) ; la relance seule a
   donné +10 puis +10.
+
+## 2026-12-05 14:55 — Correctifs de l'adversaire (J1) : contexte vide refusé, covariable visible sur le contexte
+
+Décidé par l'équipe.
+
+- **Contexte vide → refus (code 5).** `amont.forecasts` contenait une « prévision » pour l'émission 2026-07-15
+  (q50 = 0,00 °C sur 10 échéances : contexte 100 % NaN, remplacé par 0 dans timestral) et une pour 2021-06-05
+  (4 jours mesurés sur 365). `amont forecast` refuse désormais, avant toute inférence, si le contexte a moins de
+  **60 jours mesurés sur les 90 derniers** ou si la **dernière mesure date de plus de 2 jours** avant l'émission.
+  Vérifié sur vps-ts : 2026-07-15 → code 5 (0 mesure), 2021-06-05 → code 5 (4 mesures), aucune ligne insérée.
+- **`context_days` = jours mesurés** (et non plus la longueur 365 de la fenêtre), plus la colonne
+  `context_last_obs Nullable(Date)` (ajoutée par `ALTER TABLE … ADD COLUMN IF NOT EXISTS` dans `sql/schema.sql`,
+  appliquée sur vps-ts). Les lignes antérieures à ce correctif ont `context_days = 365` et `context_last_obs` NULL.
+- **Lignes polluées à supprimer par un humain** (non fait par l'usine) :
+  `ALTER TABLE amont.forecasts DELETE WHERE issue_date IN ('2026-07-15','2021-06-05')` — 20 lignes, toutes créées
+  avant 13:30:25 UTC ; voir `sql/cleanup_contexte_vide.sql`.
+- **Covariable visible sur le contexte.** Avant, la ligne connue était NaN sur les 365 jours de contexte : timestral
+  masque ce contexte, la covariable était inerte. Preuve sur vps-ts, émission 2023-08-20 : l'ancien libellé
+  « gfs_global previous_day(h+1) » et `--covariate none` donnent **exactement les mêmes** q50 (25,09 ; 24,94 ;
+  24,78 ; … ; 24,09). Le contexte reçoit maintenant `previous_day1` du jour d (run émis en d-1 ≤ D-2, donc sans
+  fuite) ; libellé `gfs_global ctx previous_day1 + horizon previous_day(h+1)`. Sur cette seule émission, q50 avec
+  covariable = 25,59 ; 25,97 ; 26,32 ; 25,79 ; 24,35 ; 22,72 ; 21,56 ; 20,88 ; 20,59 ; 20,75, mesuré = 25,75 ; 26,20 ;
+  26,61 ; 26,82 ; 25,49 ; 23,90 ; 22,41 ; 21,39 ; 20,96 ; 19,55 (MAE ≈ 0,70 °C contre ≈ 2,00 °C sans covariable).
+  **Une seule émission : anecdotique.** Le J2 mesure avec et sans covariable sur les mêmes émissions
+  (`--covariate gfs|none`) et ne garde le libellé « Timestral + météo » que si l'écart est mesuré.

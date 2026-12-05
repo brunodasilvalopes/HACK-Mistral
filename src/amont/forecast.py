@@ -44,12 +44,44 @@ def build_context(daily, issue_date, length=365):
     return days, vals
 
 
+class ContextInsufficient(ValueError):
+    """Contexte trop pauvre en mesures : on refuse plutôt que de laisser Timestral prévoir à partir de zéros."""
+
+
+# Garde-fous du contexte (correctif adversaire J1) : Timestral remplace les NaN par 0, donc un contexte vide
+# produirait une « prévision » à 0 °C. On exige assez de mesures récentes et une dernière mesure fraîche.
+MIN_RECENT_OBS, RECENT_WINDOW, MAX_STALENESS_DAYS = 60, 90, 2
+
+
+def check_context(days, vals, issue_date, min_recent=MIN_RECENT_OBS, window=RECENT_WINDOW,
+                  max_staleness=MAX_STALENESS_DAYS):
+    """Renvoie {observed, observed_recent, last_obs} ou lève ContextInsufficient."""
+    obs = [d for d, v in zip(days, vals) if not math.isnan(v)]
+    recent = [d for d in obs if d >= issue_date - timedelta(days=window)]
+    last = max(obs) if obs else None
+    if len(recent) < min_recent:
+        raise ContextInsufficient(
+            "contexte trop pauvre pour l'émission %s : %d jours mesurés sur les %d derniers (minimum %d), "
+            "%d sur %d au total, dernière mesure %s" % (issue_date, len(recent), window, min_recent, len(obs),
+                                                        len(days), last or "aucune"))
+    if (issue_date - last).days > max_staleness:
+        raise ContextInsufficient(
+            "dernière mesure le %s, soit %d jours avant l'émission %s (maximum %d)"
+            % (last, (issue_date - last).days, issue_date, max_staleness))
+    return {"observed": len(obs), "observed_recent": len(recent), "last_obs": last}
+
+
+COVARIATE_LABEL = "gfs_global ctx previous_day1 + horizon previous_day(h+1)"
+
+
 def build_known_covariate(weather_index, issue_date, context_days, horizon=10):
-    """Ligne connue sur contexte + horizon. Contexte : NaN (pas de covariable passée au J1).
+    """Ligne connue sur contexte + horizon.
+    Contexte (jour d < D) : GFS previous_day1 du jour d, run émis en d-1 ≤ D-2, donc connu à D, sans fuite ;
+    le modèle voit ainsi des couples air/eau passés. NaN si absent, jamais 0.
     Horizon h : prévision GFS émise la veille de D pour D+h, lue dans previous_day(h+1) ; NaN au-delà de J+6."""
     from amont.openmeteo import covariate_value
 
-    row = [NAN] * len(context_days)
+    row = [weather_index.get((d, 1), NAN) if d < issue_date else NAN for d in context_days]
     for h in range(1, horizon + 1):
         row.append(covariate_value(weather_index, issue_date, h))
     return row
@@ -81,7 +113,7 @@ def timestral_quantiles(contexts, known, horizon, size):
 
 
 def forecast_rows(quantiles_by_h, plant, issue_date, model_size, model_revision, run_id, run_kind,
-                  context_days, sql_sha256, covariate="gfs_global previous_day(h+1)"):
+                  context_days, sql_sha256, covariate=COVARIATE_LABEL, context_last_obs=None):
     rows = []
     for h, qv in enumerate(quantiles_by_h, start=1):
         if any(math.isnan(v) for v in qv):
@@ -93,6 +125,7 @@ def forecast_rows(quantiles_by_h, plant, issue_date, model_size, model_revision,
             "target_date": (issue_date + timedelta(days=h)).isoformat(), "horizon": h,
             "quantile_levels": LEVELS, "quantile_values": qv, "context_days": context_days,
             "covariate": covariate, "sql_sha256": sql_sha256,
+            "context_last_obs": context_last_obs.isoformat() if context_last_obs else None,
         })
     return rows
 

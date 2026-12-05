@@ -40,8 +40,11 @@ CREATE TABLE IF NOT EXISTS amont.forecasts (
     quantile_levels Array(Float64), quantile_values Array(Float64),
     q10 Float64 MATERIALIZED quantile_values[3], q50 Float64 MATERIALIZED quantile_values[11],
     q90 Float64 MATERIALIZED quantile_values[19],
-    context_days UInt16, covariate String, sql_sha256 String
+    context_days UInt16, covariate String, sql_sha256 String, context_last_obs Nullable(Date)
 ) ENGINE = MergeTree ORDER BY (plant, method, issue_date, horizon, created_at);
+-- context_days = nombre de jours MESURÉS dans les 365 du contexte (avant le 2026-12-05 14:50 : toujours 365,
+-- longueur de la fenêtre). context_last_obs = date de la dernière mesure (NULL sur les lignes antérieures).
+ALTER TABLE amont.forecasts ADD COLUMN IF NOT EXISTS context_last_obs Nullable(Date);
 
 CREATE TABLE IF NOT EXISTS amont.backtest_scores (
     plant String, method String, model_size String, horizon UInt8, metric String, value Float64, n UInt32,

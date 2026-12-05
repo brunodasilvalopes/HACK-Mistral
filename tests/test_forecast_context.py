@@ -32,7 +32,7 @@ def test_known_covariate_row_length_and_alignment():
     idx = {(date(2023, 8, 21), 2): 30.0, (date(2023, 8, 19), 1): 99.0}
     row = forecast.build_known_covariate(idx, date(2023, 8, 20), context_days=[date(2023, 8, 19)], horizon=10)
     assert len(row) == 1 + 10
-    assert math.isnan(row[0])  # no covariate over the context in J1 (past covariate not used)
+    assert row[0] == pytest.approx(99.0)  # context day D-1 → previous_day1 (run issued D-2, no leak)
     assert row[1] == pytest.approx(30.0)  # h=1 → previous_day2 at D+1
     assert all(math.isnan(v) for v in row[7:])  # h ≥ 7 → no previous_day8
 

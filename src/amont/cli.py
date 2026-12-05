@@ -10,7 +10,7 @@ from datetime import date
 from amont import ROOT
 
 
-EXIT_USAGE, EXIT_NO_TIMESTRAL, EXIT_NO_CLICKHOUSE = 2, 3, 4
+EXIT_USAGE, EXIT_NO_TIMESTRAL, EXIT_NO_CLICKHOUSE, EXIT_BAD_CONTEXT = 2, 3, 4, 5
 
 
 def iso_date(text):
@@ -88,21 +88,32 @@ def cmd_forecast(args):
               "lancé", file=sys.stderr)
         return EXIT_NO_CLICKHOUSE
     river = _read_river(args.plant)
-    weather = _read_weather_index(args.plant)
     days, ctx = forecast.build_context(river, issue, length=365)
-    known = forecast.build_known_covariate(weather, issue, days, horizon=10)
+    try:
+        info = forecast.check_context(days, ctx, issue)
+    except forecast.ContextInsufficient as exc:
+        print("REFUS : %s. Aucune prévision lancée ni stockée (trous = NaN, jamais 0)." % exc, file=sys.stderr)
+        return EXIT_BAD_CONTEXT
+    if args.covariate == "none":
+        known, label = None, "none"
+    else:
+        known = [forecast.build_known_covariate(_read_weather_index(args.plant), issue, days, horizon=10)]
+        label = forecast.COVARIATE_LABEL
     tracer = get_tracer()
     with tracer.span("amont.forecast", kind="agent", input={"plant": args.plant, "as_of": issue.isoformat(),
-                                                             "model": args.model}):
-        with tracer.span("timestral.forecast", kind="tool", input={"context_days": len(days), "horizon": 10}):
+                                                             "model": args.model, "covariate": label}):
+        with tracer.span("timestral.forecast", kind="tool", input={
+                "context_days_observed": info["observed"], "context_last_obs": info["last_obs"].isoformat(),
+                "horizon": 10}):
             try:
-                q = forecast.timestral_quantiles([ctx], [known], 10, args.model)[0]
+                q = forecast.timestral_quantiles([ctx], known, 10, args.model)[0]
             except forecast.ForecastUnavailable as exc:
                 print("REFUS : %s" % exc, file=sys.stderr)
                 return EXIT_NO_TIMESTRAL
     rows = forecast.forecast_rows(q, plant=args.plant, issue_date=issue, model_size=args.model,
                                   model_revision=forecast.model_revision(args.model), run_id=forecast.new_run_id(),
-                                  run_kind="python", context_days=len(days), sql_sha256="")
+                                  run_kind="python", context_days=info["observed"], sql_sha256="",
+                                  covariate=label, context_last_obs=info["last_obs"])
     ch.insert_rows("amont.forecasts", rows)
     print("%d lignes insérées dans amont.forecasts (run_kind=python)" % len(rows))
     return 0
@@ -128,7 +139,7 @@ def cmd_accept_j1(args):
         if args.run:
             counts = [acceptance.forecast_count()]
             fargs = argparse.Namespace(plant="golfech", as_of=date.fromisoformat(acceptance.AS_OF),
-                                       model=acceptance.MODEL)
+                                       model=acceptance.MODEL, covariate="gfs")
             for _ in range(2):
                 rc = cmd_forecast(fargs)
                 counts.append(acceptance.forecast_count())
@@ -185,6 +196,8 @@ def main(argv=None):
     p.add_argument("--plant", default="golfech")
     p.add_argument("--as-of", required=True, type=iso_date, help="date d'émission AAAA-MM-JJ")
     p.add_argument("--model", default="28M", choices=["28M"])
+    p.add_argument("--covariate", default="gfs", choices=["gfs", "none"],
+                   help="gfs : air GFS sur contexte et horizon ; none : sans covariable (comparaison du J2)")
     p.set_defaults(func=cmd_forecast)
     p = sub.add_parser("accept-j1", help="critères d'acceptation du J1 (BLOQUÉ / NON VÉRIFIÉ tant qu'un humain "
                                          "n'a pas levé les blocages)")
