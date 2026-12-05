@@ -98,3 +98,22 @@ Restent bloqués, hors de portée de l'usine (accord humain requis) :
 - ClickHouse : aucune instance joignable (pas de `CLICKHOUSE_HOST`, pas d'accès Docker sur `vps-ts`). Il faut soit
   les identifiants du cluster du hackathon, soit l'ajout de l'utilisateur au groupe `docker` sur `vps-ts`, soit une
   image/binaire ClickHouse approuvé par `vet-repo` + Bruno.
+
+## 2026-12-05 14:25 — Retour du testeur : trois défauts qui exigent un humain
+
+Les trois défauts (aucune prévision Timestral stockée, aucun ClickHouse joignable, `ss` non vérifiable sur
+`vps-ts`) ne peuvent pas être corrigés par l'usine sans enfreindre la règle du code tiers : il faut un accord de
+Bruno. Revérifié à 14:20 : `vetted.tsv` donne toujours `blocked` pour timestral@a534bdb (et pour
+clickhouse-connect) ; aucune variable `CLICKHOUSE_HOST` ni `~/.config/amont/.env` ; Docker refusé à l'utilisateur
+sur `vps-ts` ; Docker du Mac arrêté et sans image ClickHouse. Le repli « timestral en Python puis INSERT » exige
+lui aussi timestral installé et un ClickHouse : il ne lève rien.
+
+Ce que l'usine a fait : `amont accept-j1 [--run]` (`src/amont/acceptance.py`), qui affiche BLOQUÉ / NON VÉRIFIÉ et
+l'action de déblocage, rend 4 (ClickHouse) ou 3 (timestral) tant que c'est bloqué, et vérifie tous les critères en
+SQL dès que c'est levé. Décidé par l'équipe.
+
+Actions humaines, dans l'ordre :
+1. Relire les constats de vet-repo, puis `vet-approve mistralai/timestral a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff "<justification>"`.
+2. ClickHouse : soit les identifiants du cluster du hackathon dans `~/.config/amont/.env`, soit
+   `sudo usermod -aG docker bruno` sur `vps-ts` et une image ClickHouse épinglée passée par vet-repo.
+3. Lancer `bin/amont accept-j1 --run`.

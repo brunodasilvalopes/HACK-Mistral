@@ -26,6 +26,7 @@ bin/amont load --plant golfech --files-only              # fichiers data/derived
 bin/amont init-db                                        # si CLICKHOUSE_HOST est défini : schéma + amont_p_exceed
 bin/amont forecast --plant golfech --as-of 2023-08-20 --model 28M
 $AMONT_PYTHON -m pytest -q
+bin/amont accept-j1 --run                                # acceptation J1 en une commande (voir Limites)
 ```
 
 Codes de sortie : `0` fait ; `2` saisie invalide (centrale absente de `config/plants.csv`, date hors format
@@ -63,3 +64,7 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
 - Aucun ClickHouse ne tourne encore (`vps-ts` : pas d'accès au démon Docker pour l'utilisateur, aucun écouteur
   8123/9000). Les données chargées sont dans `data/derived/`.
 - Langfuse et Mistral : pas de clés au J1 ; le traçage est un no-op déclaré.
+- `bin/amont accept-j1 --run` vérifie tous les critères du J1 et dit, pour chaque blocage, l'action humaine qui le
+  lève. État à 14:25 : **ACCEPTATION J1 : NON**, code 4 (timestral `blocked` dans le registre vet-repo, module
+  absent, `CLICKHOUSE_HOST` non défini, aucun écouteur 8123/9000 sur `vps-ts`). Dès que Bruno a débloqué, la même
+  commande enchaîne init-db, load, deux prévisions, et vérifie en SQL (10 puis 20 lignes `forecasts`).

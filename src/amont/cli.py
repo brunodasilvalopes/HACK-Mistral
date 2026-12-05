@@ -108,6 +108,65 @@ def cmd_forecast(args):
     return 0
 
 
+def cmd_accept_j1(args):
+    """Acceptation du J1. Sans les déblocages humains : BLOQUÉ / NON VÉRIFIÉ et code non nul, rien d'inventé."""
+    from amont import acceptance
+
+    pre = acceptance.preflight()
+    results = [("BLOQUÉ" if not i["ok"] else "OK", i) for i in pre]
+    ready = all(i["ok"] for i in pre)
+    unverified = []
+    if ready:
+        if args.run:
+            for step in (lambda: cmd_init_db(args),
+                         lambda: cmd_load(argparse.Namespace(plant="golfech", refresh=False, files_only=False))):
+                rc = step()
+                if rc:
+                    print("ÉCHEC d'une étape (code %d) : arrêt" % rc)
+                    return rc
+        results += [("OK" if c["ok"] else "ÉCHEC", c) for c in acceptance.db_checks()]
+        if args.run:
+            counts = [acceptance.forecast_count()]
+            fargs = argparse.Namespace(plant="golfech", as_of=date.fromisoformat(acceptance.AS_OF),
+                                       model=acceptance.MODEL)
+            for _ in range(2):
+                rc = cmd_forecast(fargs)
+                counts.append(acceptance.forecast_count())
+                if rc:
+                    break
+            c = acceptance.forecast_check(counts)
+            results.append(("OK" if c["ok"] else "ÉCHEC", c))
+        else:
+            unverified.append("forecasts 10 puis 20 (relancer avec --run)")
+    else:
+        unverified += ["river_temp_daily en base", "weather_forecast en base", "provenance en base",
+                       "forecasts 10 puis 20", "amont_p_exceed en SQL"]
+    ss_text = None if args.no_vps else acceptance.remote_ss(args.vps)
+    if ss_text is None:
+        unverified.append("ss -ltn sur %s (injoignable ou --no-vps)" % args.vps)
+    else:
+        c = acceptance.ss_check(ss_text)
+        results.append(("OK" if c["ok"] else "ÉCHEC", c))
+    c = acceptance.files_check()
+    results.append(("OK" if c["ok"] else "ÉCHEC", c))
+    for tag, i in results:
+        print("%-7s %s : %s" % (tag, i["item"], i["detail"]))
+        if i.get("unblock"):
+            print("        → pour débloquer : %s" % i["unblock"])
+    for u in unverified:
+        print("NON VÉRIFIÉ %s" % u)
+    ok = ready and not unverified and all(tag == "OK" for tag, _ in results)
+    print("ACCEPTATION J1 : %s (pytest à lancer à part : %s -m pytest -q)"
+          % ("OUI" if ok else "NON", os.environ.get("AMONT_PYTHON", "python3")))
+    if ok:
+        return 0
+    if not pre[2]["ok"]:
+        return EXIT_NO_CLICKHOUSE
+    if not (pre[0]["ok"] and pre[1]["ok"]):
+        return EXIT_NO_TIMESTRAL
+    return 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="amont")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -127,6 +186,12 @@ def main(argv=None):
     p.add_argument("--as-of", required=True, type=iso_date, help="date d'émission AAAA-MM-JJ")
     p.add_argument("--model", default="28M", choices=["28M"])
     p.set_defaults(func=cmd_forecast)
+    p = sub.add_parser("accept-j1", help="critères d'acceptation du J1 (BLOQUÉ / NON VÉRIFIÉ tant qu'un humain "
+                                         "n'a pas levé les blocages)")
+    p.add_argument("--run", action="store_true", help="si tout est prêt : init-db, load, deux prévisions, puis vérif")
+    p.add_argument("--vps", default="vps-ts", help="hôte ssh où vérifier ss -ltn (8123/9000 sur 127.0.0.1)")
+    p.add_argument("--no-vps", action="store_true", help="ne pas vérifier ss sur l'hôte distant")
+    p.set_defaults(func=cmd_accept_j1)
     args = ap.parse_args(argv)
     if getattr(args, "plant", None) is not None:
         plants = known_plants()

@@ -30,6 +30,7 @@ AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech      # ex
 AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech --files-only   # data/derived seulement
 AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont forecast --plant golfech --as-of 2023-08-20 --model 28M
 /opt/anaconda3/bin/python3 -m pytest -q
+AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont accept-j1 --run   # critères du J1 ; code 4 ou 3 tant que bloqué
 ```
 
 Docs : `README.md`, `DECISIONS.md`.
