@@ -236,31 +236,37 @@ export default function Dashboard() {
             {/* =============================== PRIX =============================== */}
             {view === "price" && (
               <>
-                {/* la centrale qui flotte, et son bloc d'informations */}
-                <section className="rise grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-6 lg:gap-10 items-center" style={{ animationDelay: "40ms" }}>
-                  <div className="order-2 lg:order-1 max-w-[560px] mx-auto w-full"><img src="/plant-blueprint.jpg" alt={`Plan de la centrale de ${top.site}`} className="w-full h-auto mix-blend-multiply select-none" draggable={false} /></div>
-                  <div className="order-1 lg:order-2 flex flex-col gap-5">
-                    <div>
-                      <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
-                      <h2 className="text-[40px] md:text-[52px] font-semibold tracking-[-0.035em] leading-none mt-2">{top.site}</h2>
-                      <p className="text-[15px] mt-4 leading-relaxed" style={{ color: C.ink2 }}>
+                {/* la centrale (vraie photo) et ses chiffres */}
+                <section className="rise grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4" style={{ animationDelay: "40ms" }}>
+                  <div className="relative rounded-[20px] overflow-hidden min-h-[340px] lg:min-h-[380px] bg-[#C9D2D6]">
+                    <img src="/golfech.jpg" alt={`Centrale nucléaire de ${top.site}`} className="absolute inset-0 w-full h-full object-cover object-[46%_45%] scale-[1.12] origin-[46%_45%]" />
+                    <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(20,19,17,0) 35%, rgba(20,19,17,.72) 100%)" }} />
+                    <div className="absolute left-6 right-6 bottom-8 text-white flex flex-col gap-2">
+                      <span className="self-start h-7 px-2.5 rounded-[7px] text-[12px] font-medium inline-flex items-center gap-2 bg-white/15 backdrop-blur-md border border-white/20">
+                        <span className="size-1.5 rounded-full" style={{ background: calm ? C.lime : C.heat }} />{calm ? "Production normale" : `Risque d'arrêt ${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`}
+                      </span>
+                      <h2 className="text-[40px] md:text-[48px] font-semibold tracking-[-0.035em] leading-none">{top.site}</h2>
+                      <p className="text-[14.5px] text-white/85 max-w-[560px] leading-relaxed">
                         {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
-                          : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
+                          : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b className="text-white">Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
                       </p>
                     </div>
-                    <div className="grid grid-cols-2 gap-px rounded-[16px] overflow-hidden border" style={{ borderColor: C.line, background: C.line }}>
-                      {[
-                        ["Eau aujourd'hui", deg(top.temp_now), false],
-                        ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
-                        ["Seuil légal", `${top.threshold_c} °C`, false],
-                        ["Risque d'arrêt", calm ? pct(top.event.p_shutdown) : `${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`, !calm],
-                      ].map(([l, v, hot]) => (
-                        <div key={l as string} className="bg-white px-4 py-3.5">
-                          <p className="text-[12px]" style={{ color: C.muted }}>{l}</p>
-                          <p className="text-[18px] font-semibold tracking-[-0.02em] tabular mt-0.5" style={{ color: hot ? C.heat : C.ink }}>{v}</p>
-                        </div>
-                      ))}
-                    </div>
+                    <span className="absolute bottom-3 right-4 text-[10.5px] text-white/55">Photo : John Seb Barber · CC BY 2.0</span>
+                  </div>
+                  <div className="rounded-[20px] border flex flex-col" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 text-[14px] font-medium border-b rounded-t-[20px]" style={{ background: C.soft, borderColor: C.line }}>Centrale surveillée · {top.river}</div>
+                    {[
+                      ["Eau aujourd'hui", deg(top.temp_now), false],
+                      ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
+                      ["Seuil légal", `${top.threshold_c} °C`, false],
+                      ["Risque d'arrêt", calm ? pct(top.event.p_shutdown) : `${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`, !calm],
+                      ["Prix au pic", `${peak.price} €/MWh`, !calm],
+                    ].map(([l, v, hot]) => (
+                      <div key={l as string} className="flex-1 px-5 py-3.5 flex items-center justify-between gap-3 border-b last:border-b-0" style={{ borderColor: C.line }}>
+                        <span className="text-[13.5px]" style={{ color: C.ink2 }}>{l}</span>
+                        <span className="text-[16px] font-semibold tabular" style={{ color: hot ? C.heat : C.ink }}>{v}</span>
+                      </div>
+                    ))}
                   </div>
                 </section>
 
@@ -273,28 +279,31 @@ export default function Dashboard() {
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
-                {/* prix jour par jour : une ligne, rien de plus */}
-                <section className="rise mt-12" style={{ animationDelay: "240ms" }}>
-                  <div className="flex items-baseline justify-between gap-3 mb-3">
-                    <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Prix des {nDays} prochains jours</h2>
+                {/* prix jour par jour, même style que le reste */}
+                <section className="rise mt-6 rounded-[20px] border" style={{ borderColor: C.line, animationDelay: "240ms" }}>
+                  <div className="px-5 py-4 flex flex-wrap items-baseline justify-between gap-2 border-b rounded-t-[20px]" style={{ background: C.soft, borderColor: C.line }}>
+                    <span className="text-[14px] font-medium">Prix des {nDays} prochains jours</span>
                     <span className="text-[12.5px]" style={{ color: C.muted }}>€/MWh · votre contrat {client.contract_price} €</span>
                   </div>
-                  <div className="overflow-x-auto">
-                    <div className="grid min-w-[560px] border-y" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))`, borderColor: C.line }}>
+                  <div className="p-4 overflow-x-auto">
+                    <div className="grid gap-2 min-w-[620px]" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))` }}>
                       {priceDays.map((d, i) => {
-                        const hot = d.lvl === 2, on = i === day;
+                        const on = i === day, L = LEVEL[d.lvl];
                         return (
                           <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
-                            className="py-4 flex flex-col items-center gap-1.5 transition-colors hover:bg-[#FAF9F6]" style={{ background: on ? C.soft : undefined }}>
-                            <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {new Date(d.date + "T12:00:00").getDate()}</span>
-                            <span className="text-[17px] tabular" style={{ color: hot ? C.heat : C.ink, fontWeight: hot || on ? 600 : 500 }}>{d.price}</span>
-                            <span className="h-[3px] w-6 rounded-[2px]" style={{ background: hot ? C.heat : d.lvl === 1 ? "#CFCBC2" : "transparent" }} />
+                            className="rounded-[12px] border px-3 py-3 flex flex-col gap-1.5 text-left bg-white transition-colors hover:border-[#C9C5BC]"
+                            style={{ borderColor: on ? C.ink : C.line, borderWidth: on ? 1.5 : 1 }}>
+                            <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {dm(d.date)}</span>
+                            <span className="text-[19px] font-semibold tracking-[-0.02em] tabular leading-none" style={{ color: d.lvl === 2 ? C.heat : C.ink }}>{d.price} €</span>
+                            <span className="text-[11px] flex items-center gap-1.5 whitespace-nowrap" style={{ color: C.ink2 }}>
+                              <span className="size-1.5 rounded-full shrink-0" style={{ background: d.lvl === 2 ? C.heat : d.lvl === 1 ? "#C9C5BC" : C.lime }} />{L.label}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                  <p className="text-[13px] mt-3" style={{ color: C.ink2 }}>
+                  <p className="px-5 pb-4 text-[13px]" style={{ color: C.ink2 }}>
                     <b>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </p>
                 </section>
