@@ -104,3 +104,9 @@ body { font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: a
 .grain::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .38; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .grain-fade { background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(70,40,28,.55) 100%); }
+
+/* --- centrale qui flotte --- */
+@keyframes floaty { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-14px) } }
+.float-y { animation: floaty 6s ease-in-out infinite; }
+@keyframes floatshadow { 0%, 100% { transform: scaleX(1); opacity: 1 } 50% { transform: scaleX(.86); opacity: .6 } }
+.float-shadow { animation: floatshadow 6s ease-in-out infinite; }

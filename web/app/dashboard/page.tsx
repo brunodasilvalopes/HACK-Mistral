@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, LogoMark, Menu, type IconName } from "@/components/kit";
-import PlantBlueprint from "@/components/PlantBlueprint";
+import WirePlant from "@/components/WirePlant";
 import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
 import { deg, eur, frDate, frDateLong, now, pct } from "@/lib/format";
@@ -237,17 +237,31 @@ export default function Dashboard() {
             {/* =============================== PRIX =============================== */}
             {view === "price" && (
               <>
-                {/* la centrale, en plan */}
-                <section className="rise" style={{ animationDelay: "40ms" }}>
-                  <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
-                  <h2 className="text-[34px] md:text-[44px] font-semibold tracking-[-0.035em] leading-none mt-2">{top.site}</h2>
-                  <p className="text-[15px] mt-3 max-w-[720px]" style={{ color: C.ink2 }}>
-                    {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
-                      : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
-                  </p>
-                  <div className="mt-4 -mx-2">
-                    <PlantBlueprint river={top.river} tempNow={deg(top.temp_now)} peak={deg(Math.max(...top.days.map((x) => x.q50)))} threshold={top.threshold_c}
-                      risk={Math.round(top.event.p_shutdown * 100)} riskDate={frDate(top.event.date)} price={peak.price} contract={client.contract_price} alert={!calm} />
+                {/* la centrale qui flotte, et son bloc d'informations */}
+                <section className="rise grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-6 lg:gap-10 items-center" style={{ animationDelay: "40ms" }}>
+                  <div className="order-2 lg:order-1 max-w-[520px] mx-auto w-full"><WirePlant alert={!calm} /></div>
+                  <div className="order-1 lg:order-2 flex flex-col gap-5">
+                    <div>
+                      <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
+                      <h2 className="text-[40px] md:text-[52px] font-semibold tracking-[-0.035em] leading-none mt-2">{top.site}</h2>
+                      <p className="text-[15px] mt-4 leading-relaxed" style={{ color: C.ink2 }}>
+                        {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
+                          : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-px rounded-[16px] overflow-hidden border" style={{ borderColor: C.line, background: C.line }}>
+                      {[
+                        ["Eau aujourd'hui", deg(top.temp_now), false],
+                        ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
+                        ["Seuil légal", `${top.threshold_c} °C`, false],
+                        ["Risque d'arrêt", calm ? pct(top.event.p_shutdown) : `${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`, !calm],
+                      ].map(([l, v, hot]) => (
+                        <div key={l as string} className="bg-white px-4 py-3.5">
+                          <p className="text-[12px]" style={{ color: C.muted }}>{l}</p>
+                          <p className="text-[18px] font-semibold tracking-[-0.02em] tabular mt-0.5" style={{ color: hot ? C.heat : C.ink }}>{v}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </section>
 
