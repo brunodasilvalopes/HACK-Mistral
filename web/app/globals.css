@@ -1,38 +1,58 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #322D2A;
-  --color-ink2: #625B58;
-  --color-muted: #8A827E;
-  --color-line: #E4E0D9;
-  --color-sand: #ECE9E4;
-  --color-sand2: #F6F5F1;
-  --color-stone: #BFB8B5;
-  --color-night: #171717;
-  --color-coal: #0F0E12;
-  --color-signal: #D9531E;
-  --color-signal-ink: #B8441A;
-  --color-signal-soft: #F0A27F;
-  --color-amber: #C08A2B;
-  --color-ok: #3E8E5E;
-  --font-sans: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-app: #E9EAEC;
+  --color-panel: #E2E4E7;
+  --color-card: #FFFFFF;
+  --color-soft: #F2F3F5;
+  --color-line: #E4E5E8;
+  --color-line2: #D7D9DD;
+  --color-ink: #121214;
+  --color-ink2: #3E4045;
+  --color-muted: #8C8F96;
+  --color-faint: #B5B8BE;
+  --color-black: #0E0E10;
+  --color-yellow: #FFE45C;
+  --color-lime: #C6F25B;
+  --color-violet: #6466F1;
+  --color-violet-soft: #E4E5FD;
+  --color-sky: #BFE3F6;
+  --color-sky-ink: #2F7FA8;
+  --color-orange: #F3BB6C;
+  --color-orange-ink: #B4621A;
+  --color-red: #F06464;
+  --color-green-soft: #E5F3D6;
+  --color-green-ink: #4C7A1C;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
-html { scroll-behavior: smooth; }
-html, body { background: #fff; color: var(--color-ink); }
-body { font-family: var(--font-sans); font-size: 15px; letter-spacing: .01em; -webkit-font-smoothing: antialiased; }
-section[id] { scroll-margin-top: 96px; }
+html, body { background: var(--color-app); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+* { scrollbar-width: thin; scrollbar-color: #C9CBD0 transparent; }
 
 @layer components {
-  .label { font-family: var(--font-mono); font-size: 12px; line-height: 1.3; letter-spacing: .02em; text-transform: uppercase; }
-  .num { font-weight: 300; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
-  .statement { font-weight: 300; font-size: clamp(24px, 2.3vw, 34px); line-height: 1.22; letter-spacing: -0.01em; }
-  .glass { background: rgba(23, 23, 23, .5); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-  .photo { filter: grayscale(1) contrast(1.06) brightness(.97); }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .card { background: #fff; border-radius: 14px; }
+  .shadow-pop { box-shadow: 0 1px 2px rgba(16, 18, 22, .04), 0 12px 32px rgba(16, 18, 22, .10); }
+  .shadow-soft { box-shadow: 0 1px 2px rgba(16, 18, 22, .05); }
 }
 
-@keyframes fadein { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
-.fade { animation: fadein .45s ease both; }
-@keyframes pulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
-.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.fade { animation: fadein .28s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98) } to { opacity: 1; transform: none } }
+.pop { animation: pop .16s cubic-bezier(.2, .7, .2, 1) both; transform-origin: top; }
+@keyframes spin { to { transform: rotate(360deg) } }
+.spin { animation: spin .9s linear infinite; }
+@keyframes ping { 0% { transform: scale(1); opacity: .55 } 100% { transform: scale(2.6); opacity: 0 } }
+.ping { animation: ping 1.8s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes shimmer { from { background-position: -400px 0 } to { background-position: 400px 0 } }
+.skeleton { background: linear-gradient(90deg, #EEF0F2 0%, #F7F8F9 40%, #EEF0F2 80%); background-size: 800px 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes grow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+@keyframes slidein { from { opacity: 0; transform: translateX(24px) } to { opacity: 1; transform: none } }
+.slidein { animation: slidein .3s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes sway { 0%, 100% { transform: rotateZ(-14deg) } 50% { transform: rotateZ(8deg) } }
+
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; }
+}
