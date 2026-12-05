@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-app: #F7F6F3;
+  --color-app: #F7F7F5;
   --color-panel: #E2E4E7;
   --color-card: #FFFFFF;
   --color-soft: #F3F2EE;
@@ -13,7 +13,7 @@
   --color-faint: #B5B8BE;
   --color-black: #0E0E10;
   --color-yellow: #FFE45C;
-  --color-lime: #BFDDCF;
+  --color-lime: #FFE27A;
   --color-violet: #6466F1;
   --color-violet-soft: #E4E5FD;
   --color-sky: #BFE3F6;

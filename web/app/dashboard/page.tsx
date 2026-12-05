@@ -9,9 +9,9 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 
 /* ---------- palette ---------- */
 const C = {
-  bg: "#F7F6F3", soft: "#F6F5F2", line: "#ECEBE7", ink: "#1B1B1A", ink2: "#4A4A47", muted: "#8E8D88",
-  brand: "#1F6B5A", brandSoft: "#E6F0EC", sun: "#F2B530", sunSoft: "#FDF4D6", heat: "#E8702A", heatSoft: "#FDEEE3",
-  ok: "#2F9E5F", okSoft: "#E3F4EA", neg: "#D6336C",
+  bg: "#F7F7F5", soft: "#F5F5F3", line: "#E8E8E5", ink: "#111111", ink2: "#444444", muted: "#8A8A86",
+  brand: "#111111", brandSoft: "#FFF4C2", sun: "#F5C518", sunSoft: "#FFF8D9", heat: "#C99700", heatSoft: "#FFF1B8",
+  ok: "#111111", okSoft: "#F1F1EF", neg: "#111111",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
 const DATA_SQL = "SELECT toString(day) AS obs_day, round(temp_mean_c, 2) AS obs_c FROM amont.river_temp_daily FINAL WHERE plant = {plant:String} AND day < {as_of:Date} ORDER BY day DESC LIMIT 7";
@@ -238,7 +238,7 @@ export default function Dashboard() {
             {view === "price" && (
               <>
                 {/* l'essentiel */}
-                <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#F5D9C4", background: calm ? C.soft : "linear-gradient(135deg,#FFF8F1,#FFFFFF 60%)", animationDelay: "40ms" }}>
+                <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#F3E3A0", background: calm ? C.soft : "linear-gradient(135deg,#FFFBEA,#FFFFFF 60%)", animationDelay: "40ms" }}>
                   <div className="flex flex-col gap-3">
                     <span className="inline-flex items-center gap-2 self-start h-7 px-2.5 rounded-[7px] text-[12.5px] font-medium" style={calm ? { background: C.okSoft, color: C.ok } : { background: C.heatSoft, color: C.heat }}>
                       <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: calm ? C.ok : C.heat }} />{!calm && <span className="absolute inset-0 rounded-full ping" style={{ background: C.heat }} />}</span>
@@ -364,7 +364,7 @@ export default function Dashboard() {
                       {logs.map((l, i) => (
                         <div key={i} className="fade flex gap-3">
                           <span className="text-white/35 shrink-0">{l.t}</span>
-                          <span className="shrink-0 w-[92px]" style={{ color: l.who === "critic" ? C.sun : l.who === "langfuse" ? "#9ECFC2" : "#C9E7DE" }}>{l.who}</span>
+                          <span className="shrink-0 w-[92px]" style={{ color: l.who === "critic" ? C.sun : l.who === "langfuse" ? "#F5C518" : "#FFFFFF" }}>{l.who}</span>
                           <span className="text-white/85 break-words min-w-0">{l.text}</span>
                         </div>
                       ))}

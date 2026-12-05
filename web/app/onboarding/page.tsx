@@ -51,7 +51,7 @@ export default function Onboarding() {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="h-[72px] px-6 flex items-center gap-4">
-        <button onClick={() => router.push("/")} aria-label="Accueil" className="text-[#1F6B5A]"><Logo /></button>
+        <button onClick={() => router.push("/")} aria-label="Accueil" className="text-black"><Logo /></button>
         <span className="w-px h-6 bg-line2 mx-2" />
         <span className="text-muted text-[13px]">{editing ? "Modifier le profil du site" : "Création du compte"}</span>
         <div className="ml-auto flex items-center gap-2">
