@@ -169,3 +169,17 @@ Décidé par l'équipe.
   26,61 ; 26,82 ; 25,49 ; 23,90 ; 22,41 ; 21,39 ; 20,96 ; 19,55 (MAE ≈ 0,70 °C contre ≈ 2,00 °C sans covariable).
   **Une seule émission : anecdotique.** Le J2 mesure avec et sans covariable sur les mêmes émissions
   (`--covariate gfs|none`) et ne garde le libellé « Timestral + météo » que si l'écart est mesuré.
+
+## J2 (14:47) — backtest, décidé par l'équipe
+
+- **Persistance** = dernière mesure avant D, 21 quantiles égaux ; sa probabilité est 0 ou 1 (`q50 > seuil`), pas
+  `amont_p_exceed` (qui plafonnerait à 0,01/0,99). Brier de la persistance = taux d’erreur binaire.
+- **Un seul lot Timestral** (244 contextes) en Python sur vps-ts, au lieu d’un `INSERT … SELECT` par été : 14 s,
+  la découpe par été est inutile. `--years 2023` reste disponible (coupe).
+- `backtest_scores` garde le format long (`metric` = `mae` | `pinball`, `value`, `n`) ; recalculé (DELETE puis
+  INSERT … SELECT) à chaque backtest, sur le **dernier** `run_id` de backtest de la centrale (vue `bt_eval`).
+- **Délai** (`lead_time`) : plus longue échéance h où `p_proxy >= 0,5` pour le premier jour de l’épisode (seuil 0,5
+  fixé avant de voir les scores). Épisode = jours consécutifs mesurés au-dessus du seuil proxy ; seuls les épisodes
+  dont le premier jour est couvert par le backtest apparaissent. Arrêts validés ajoutés avec délai NULL.
+- `plant_status = no_series` si `station_code` vide **ou** aucun jour mesuré (même règle en Python et en SQL).
+- `scenario_eur` = `mw × hours × prix` (bas, haut) sur `scenario_assumptions` ; créée vide au J2.

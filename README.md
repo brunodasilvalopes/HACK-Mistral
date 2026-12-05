@@ -4,8 +4,8 @@ Prévoir, quelques jours à l'avance, la probabilité que le fleuve dépasse le 
 nucléaire, avec **Timestral** (Mistral) appelé depuis **ClickHouse**, des agents Mistral tracés dans **Langfuse**, et
 une validation humaine obligatoire avant toute action.
 
-> État au J1 (5 déc. 2026, 14:10) : données Golfech chargées et figées ; **prévision Timestral non encore produite**
-> (code tiers non approuvé, voir « Limites »).
+> État au J2 (5 déc. 2026, 14:47) : backtest Golfech 2022–2023 mesuré, Timestral-28M bat la persistance à toutes
+> les échéances (MAE et Brier proxy, n = 244) ; voir « Backtest (J2) » et « Limites (J2) ».
 
 ## Ce qui est mesuré, et ce qui ne l'est pas
 
@@ -62,6 +62,40 @@ ssh vps-ts 'AMONT_VETTED_TSV=$HOME/amont/vetted-timestral.tsv sh ~/amont/app/inf
 `http://127.0.0.1:8123` et tourne en `nice -n 10`. Le registre vet-repo étant sur le Mac, on copie sur le serveur
 ses seules lignes `mistralai/timestral` (`vetted-timestral.tsv`) pour que `accept-j1` puisse le lire.
 
+## Backtest (J2) : Timestral contre la persistance, Golfech, étés 2022 et 2023
+
+```
+rsync -a --delete --exclude .git --exclude __pycache__ --exclude docs ./ vps-ts:amont/app/
+ssh vps-ts sh ~/amont/app/infra/accept-j2.sh     # init-db, backtest chronométré, requêtes de contrôle
+```
+
+`amont backtest --plant golfech --model 28M [--years 2023]` : 244 émissions (chaque jour du 1er juin au 30 sept.
+2022 et 2023), contexte 365 jours `< issue_date`, covariable GFS (`previous_day1` sur le contexte,
+`previous_day(h+1)` sur l'horizon, NaN de J+7 à J+10), **un seul lot Timestral-28M** ; persistance = dernière mesure
+avant D. 4 880 lignes dans `amont.forecasts` (`run_kind = 'backtest'`, même `run_id`). Tous les scores sont
+calculés par ClickHouse (`sql/views.sql`) sur le dernier run de backtest.
+
+Mesuré le 5 déc. 2026 à 14:45 sur vps-ts (run `bt-7143a7700ddf`, **14 s** dont 12,5 s de Timestral, 0 émission
+écartée, n = 244 à chaque échéance) :
+
+| Échéance | MAE Timestral | MAE persistance | Brier proxy Timestral | Brier proxy persistance |
+|---|---|---|---|---|
+| J+1 | 0,697 °C | 0,905 °C | 0,0385 | 0,0820 |
+| J+3 | 0,938 | 1,370 | 0,0498 | 0,1230 |
+| J+5 | 1,094 | 1,664 | 0,0686 | 0,1311 |
+| J+7 | 1,204 | 1,845 | 0,0723 | 0,1393 |
+| J+10 | 1,497 | 2,110 | 0,0790 | 0,1557 |
+
+- Seuil **proxy** (25 °C, station amont) : n_pos = 20 jours cibles sur 244. Seuil **réglementaire** (28 °C, aval) :
+  **n_pos = 0** (jamais atteint par la station proxy) ; le Brier « reg » ne mesure donc que l'absence de fausse
+  alerte (persistance 0, Timestral 0,0001 à 0,013) et ne prouve rien sur la détection.
+- `lead_time` : 6 épisodes proxy mesurés dans la fenêtre ; délai = plus longue échéance à laquelle la méthode
+  donnait `p_proxy ≥ 0,5` pour le **premier jour** de l'épisode (0 = pas anticipé). Épisode du 19 au 25 août 2023
+  (pic 26,8 °C) : Timestral 7 jours, persistance 4 ; épisode du 11 juillet 2023 (1 jour) : 0 pour les deux.
+- Vues : `risk` (`p_reg`, `p_proxy` pour toute prévision), `bt_eval`, `backtest_scores`, `backtest_scores_asof(as_of=…)`
+  (cibles `< as_of` seulement, pour le Critique), `brier_by_horizon`, `proxy_episodes`, `lead_time` (+ arrêts
+  validés, délai NULL faute de série 2026), `plant_status` (`no_series` sans station ou sans mesure), `scenario_eur`.
+
 ## Données et licences
 
 | Source | Fichier figé | Licence |
@@ -91,3 +125,13 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
   le compose épingle désormais `26.8.41.14@sha256:4fcc05a5…` et publie aussi 9000 sur 127.0.0.1 ; il faut le
   relancer (sudo, sur `vps-ts`) pour que l'image en service soit celle épinglée.
 - Langfuse et Mistral : pas de clés au J1 ; le traçage est un no-op déclaré.
+
+## Limites (J2)
+
+- Backtest sur **2022–2023 seulement**, une station **proxy amont** ; zero-shot (aucune donnée `>= issue_date`), mais les
+  hyperparamètres (seuil 0,5 du délai, 365 jours de contexte) ont été choisis avant de voir les scores, sans holdout.
+- **Pas encore de comparaison avec et sans covariable** sur le backtest (promise dans DECISIONS) : le gain mesuré
+  est celui de « Timestral-28M + air GFS » contre la persistance, pas celui de la covariable seule.
+- Seuil réglementaire jamais atteint : aucune preuve de détection à 28 °C.
+- Langfuse sans clés : le run et les scores `brier_<seuil>_h<h>` sont tracés dans le traceur no-op seulement.
+- La prévision tourne en Python sur vps-ts puis est insérée (repli 1.1), pas en UDF ClickHouse.

@@ -55,7 +55,7 @@ def _read_weather_index(plant):
 def cmd_init_db(args):
     from amont import ch
 
-    for name in ("schema.sql", "functions.sql"):
+    for name in ("schema.sql", "functions.sql", "views.sql"):
         with open(os.path.join(ROOT, "sql", name), encoding="utf-8") as f:
             text = f.read()
         lines = [l for l in text.splitlines() if not l.strip().startswith("--")]
@@ -116,6 +116,37 @@ def cmd_forecast(args):
                                   covariate=label, context_last_obs=info["last_obs"])
     ch.insert_rows("amont.forecasts", rows)
     print("%d lignes insérées dans amont.forecasts (run_kind=python)" % len(rows))
+    return 0
+
+
+def cmd_backtest(args):
+    from amont import backtest, ch, forecast
+    from amont.tracing import get_tracer
+
+    try:
+        forecast.model_revision(args.model)
+    except forecast.ForecastUnavailable as exc:
+        print("REFUS : %s" % exc, file=sys.stderr)
+        return EXIT_NO_TIMESTRAL
+    if not ch.available():
+        print("REFUS : ClickHouse non joignable, le backtest ne pourrait pas être stocké", file=sys.stderr)
+        return EXIT_NO_CLICKHOUSE
+    years = [int(y) for y in args.years.split(",")]
+    tracer = get_tracer()
+    try:
+        with tracer.span("amont.backtest", kind="agent", input={"plant": args.plant, "years": years,
+                                                                 "model": args.model}):
+            out = backtest.run(args.plant, years, args.model, _read_river(args.plant),
+                               _read_weather_index(args.plant), ch, tracer)
+    except forecast.ForecastUnavailable as exc:
+        print("REFUS : %s" % exc, file=sys.stderr)
+        return EXIT_NO_TIMESTRAL
+    except forecast.ContextInsufficient as exc:
+        print("REFUS : %s" % exc, file=sys.stderr)
+        return EXIT_BAD_CONTEXT
+    finally:
+        tracer.flush()
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
@@ -199,6 +230,11 @@ def main(argv=None):
     p.add_argument("--covariate", default="gfs", choices=["gfs", "none"],
                    help="gfs : air GFS sur contexte et horizon ; none : sans covariable (comparaison du J2)")
     p.set_defaults(func=cmd_forecast)
+    p = sub.add_parser("backtest", help="Timestral contre la persistance, étés 2022–2023, scores en SQL")
+    p.add_argument("--plant", default="golfech")
+    p.add_argument("--model", default="28M", choices=["28M"])
+    p.add_argument("--years", default="2022,2023", help="étés à rejouer, ex. 2023 (coupe) ou 2022,2023")
+    p.set_defaults(func=cmd_backtest)
     p = sub.add_parser("accept-j1", help="critères d'acceptation du J1 (BLOQUÉ / NON VÉRIFIÉ tant qu'un humain "
                                          "n'a pas levé les blocages)")
     p.add_argument("--run", action="store_true", help="si tout est prêt : init-db, load, deux prévisions, puis vérif")
