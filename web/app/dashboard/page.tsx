@@ -1,21 +1,29 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import TempChart from "@/components/TempChart";
-import { Btn, CountUp, Icon, Logo, Menu } from "@/components/kit";
+import { Btn, CountUp, Icon, LogoMark, Menu, type IconName } from "@/components/kit";
 import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
-import { deg, eur, frDate, frDateLong, now, pct } from "@/lib/format";
+import { deg, dotDate, eur, frDate, frDateLong, now, pct } from "@/lib/format";
 import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/store";
 
 const LIME = "#C6F25B";
 const ALERT = "#FF5A1F";
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
+type View = "overview" | "plan" | "history";
+const VIEWS: { v: View; label: string; icon: IconName }[] = [
+  { v: "overview", label: "Vue d'ensemble", icon: "grid" },
+  { v: "plan", label: "Plan d'action", icon: "send" },
+  { v: "history", label: "Historique", icon: "history" },
+];
+const STATUS_LABEL = { alerte: "Alerte", incertain: "À surveiller", calme: "Calme" } as const;
 
 export default function Dashboard() {
   const router = useRouter();
   const [client, setClient] = useState<Client | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const [view, setView] = useState<View>("overview");
   const [date, setDate] = useState("2026-07-08");
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState("");
@@ -26,6 +34,7 @@ export default function Dashboard() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [openMsg, setOpenMsg] = useState<number | null>(null);
   const [steps, setSteps] = useState<number | null>(null);
+  const [lastRun, setLastRun] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [photo, setPhoto] = useState(false);
   const img = useRef<HTMLImageElement>(null);
@@ -34,7 +43,7 @@ export default function Dashboard() {
     const s = loadSession(), c = loadClient();
     if (!s) { router.replace("/"); return; }
     if (!c) { router.replace("/onboarding"); return; }
-    setSession(s); setClient(c);
+    setSession(s); setClient(c); setLastRun(now());
   }, [router]);
 
   useEffect(() => {
@@ -45,7 +54,7 @@ export default function Dashboard() {
   }, [date, client]);
 
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); } }, [toast]);
-  useEffect(() => { if (img.current?.complete) setPhoto(true); }, [run]);
+  useEffect(() => { if (img.current?.complete) setPhoto(true); }, [run, view]);
 
   const sites = useMemo(() => (run ? [...run.sites].sort((a, b) => b.event.p_shutdown - a.event.p_shutdown) : []), [run]);
   const cur: Site | undefined = sites.find((s) => s.site === selected) ?? sites[0];
@@ -59,10 +68,12 @@ export default function Dashboard() {
   const alert = cur.status === "alerte";
   const isValid = !!validated[cur.site];
   const sentTitles = new Set(outbox.filter((o) => o.site === cur.site).map((o) => o.title));
+  const pending = calm ? 0 : cur.actions.length - sentTitles.size;
   const addr: Record<Action["to"], string> = { fournisseur: client.supplier_email, infra: client.infra_email, agregateur: client.aggregator_email };
   const exposed = Math.round(client.mw * (1 - client.covered_pct / 100));
   const peak = Math.max(...cur.days.map((d) => d.q50));
-  const withShare = cur.cost.without ? (cur.cost.with / cur.cost.without) * 100 : 0;
+  const withShare = cur.cost.without ? Math.min(100, (cur.cost.with / cur.cost.without) * 100) : 100;
+  const runId = `AMT-${date.replace(/-/g, "").slice(2)}-${cur.site.slice(0, 3).toUpperCase()}`;
 
   const validate = () => {
     if (calm || isValid) return;
@@ -83,237 +94,331 @@ export default function Dashboard() {
     notify(`${a.title} · envoyé à ${DEST[a.to].toLowerCase()}`);
   };
   const sendAll = () => cur.actions.forEach((a, i) => { if (!sentTitles.has(a.title)) send(i); });
+  const trySend = (i: number) => (isValid ? send(i) : notify("Validez d'abord le plan"));
   const analyse = () => {
     if (steps !== null) return;
     setSteps(0);
     cur.agents.forEach((_, i) => setTimeout(() => setSteps(i + 1), 550 * (i + 1)));
     setTimeout(() => {
-      setSteps(null);
+      setSteps(null); setLastRun(now());
       const top = sites[0];
       notify(top.status === "alerte" && top.cost.savings >= client.alert_min_keur * 1000
         ? `Alerte WhatsApp envoyée (simulation) · ${top.site} ${pct(top.event.p_shutdown)} · ${eur(top.cost.savings)} en jeu`
         : "Analyse terminée · rien au-dessus de votre seuil d'alerte");
     }, 550 * (cur.agents.length + 1));
   };
-  const toPlan = () => document.getElementById("plan")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const logout = () => { signOut(); router.push("/"); };
 
   const activity = [
-    ...outbox.map((o) => ({ id: o.id, at: o.at, text: `${o.title} envoyé`, sub: o.to, ok: true })),
-    ...decisions.map((d, i) => ({ id: `d${i}${d.at}`, at: d.at, text: `Plan ${d.action} · ${d.site}`, sub: d.reason ?? "", ok: d.action === "validé" })),
+    ...outbox.map((o) => ({ id: o.id, at: o.at, site: o.site, kind: "Message envoyé", text: o.title, sub: o.to, ok: true })),
+    ...decisions.map((d, i) => ({ id: `d${i}${d.at}`, at: d.at, site: d.site, kind: d.action === "validé" ? "Plan validé" : "Plan refusé", text: d.action === "validé" ? "Validation humaine" : (d.reason ?? ""), sub: "", ok: d.action === "validé" })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   const idx = Math.max(0, sites.findIndex((s) => s.site === cur.site));
+  const title = VIEWS.find((x) => x.v === view)!.label;
+
+  /* ---------------- blocs réutilisés ---------------- */
+  const planHeaderActions = !calm && (
+    <div className="flex items-center gap-1.5">
+      {isValid ? (
+        <>
+          <span className="h-8 px-3 rounded-full bg-soft inline-flex items-center gap-2 text-[12px]"><span className="size-1.5 rounded-full" style={{ background: LIME }} />Validé · {sentTitles.size}/{cur.actions.length}</span>
+          {pending > 0 && <Btn kind="black" size="sm" icon="send" onClick={sendAll} className="rounded-full">Tout envoyer</Btn>}
+        </>
+      ) : (
+        <>
+          <Menu align="right" width={230} items={["Déjà couvert", "Trop cher", "Pas d'accord avec la prévision"].map((r) => ({ label: r, onClick: () => refuse(r) }))}
+            trigger={(o, t) => <button onClick={t} aria-expanded={o} className="h-8 px-3 rounded-full text-[12px] text-ink2 hover:bg-soft transition-colors">Refuser</button>} />
+          <Btn kind="black" size="sm" icon="check" onClick={validate} className="rounded-full">Valider le plan</Btn>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-[#F4F4F5] text-ink">
-      {/* ================= BARRE ================= */}
-      <header className="sticky top-0 z-40 bg-[#F4F4F5]/85 backdrop-blur-md">
-        <div className="max-w-[1200px] mx-auto px-5 md:px-8 h-[72px] flex items-center gap-4">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Haut de page"><Logo /></button>
+    <div className="h-screen flex bg-[#F4F4F5] text-ink overflow-hidden">
+      {/* ================= BARRE LATÉRALE ================= */}
+      <aside className="no-print hidden lg:flex w-[236px] shrink-0 bg-[#0E0E10] text-white flex-col">
+        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-white/[.07]">
+          <LogoMark size={20} /><span className="text-[16px] font-semibold tracking-[-0.01em]">Amont</span>
+        </div>
+        <div className="px-3 pt-5 flex flex-col gap-0.5">
+          <p className="px-3 pb-2 text-[11px] uppercase tracking-[.08em] text-white/35">Pilotage</p>
+          {VIEWS.map((x) => {
+            const on = view === x.v;
+            const badge = x.v === "plan" ? pending : x.v === "history" ? activity.length : 0;
+            return (
+              <button key={x.v} onClick={() => setView(x.v)}
+                className={`relative h-10 px-3 rounded-[10px] flex items-center gap-3 text-[13.5px] transition-colors duration-200 ${on ? "bg-white/[.09] text-white" : "text-white/55 hover:text-white hover:bg-white/[.04]"}`}>
+                {on && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full" style={{ background: LIME }} />}
+                <Icon name={x.icon} size={16} />
+                <span className="flex-1 text-left">{x.label}</span>
+                {badge > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full text-[11px] grid place-items-center tabular" style={x.v === "plan" ? { background: LIME, color: "#0E0E10" } : { background: "rgba(255,255,255,.1)" }}>{badge}</span>}
+              </button>
+            );
+          })}
+          <p className="px-3 pt-6 pb-2 text-[11px] uppercase tracking-[.08em] text-white/35">Compte</p>
+          <button onClick={() => router.push("/onboarding")} className="h-10 px-3 rounded-[10px] flex items-center gap-3 text-[13.5px] text-white/55 hover:text-white hover:bg-white/[.04] transition-colors"><Icon name="settings" size={16} />Mon site</button>
+          <button onClick={() => window.print()} className="h-10 px-3 rounded-[10px] flex items-center gap-3 text-[13.5px] text-white/55 hover:text-white hover:bg-white/[.04] transition-colors"><Icon name="printer" size={16} />Rapport</button>
+        </div>
 
-          {/* sélecteur de centrale */}
-          <div className="hidden lg:block mx-auto">
-            <PlantSwitch sites={sites} idx={idx} onPick={setSelected} />
+        <div className="mt-auto p-3 flex flex-col gap-2">
+          <div className="rounded-[12px] bg-white/[.05] p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between"><span className="text-[13px] font-medium truncate">{client.name}</span><span className="text-[11.5px] text-white/45 tabular">{client.mw} MW</span></div>
+            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden flex">
+              <span className="h-full bg-white/80" style={{ width: `${client.covered_pct}%` }} />
+              <span className="h-full" style={{ width: `${100 - client.covered_pct}%`, background: LIME }} />
+            </div>
+            <div className="flex justify-between text-[11px] text-white/45"><span>{client.covered_pct} % prix fixe</span><span>{exposed} MW exposés</span></div>
+          </div>
+          <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <span className="size-8 rounded-full bg-white text-ink text-[11px] font-semibold grid place-items-center shrink-0">{initials(session.email)}</span>
+            <span className="flex-1 min-w-0 text-[12px] text-white/70 truncate">{session.email}</span>
+            <button onClick={logout} aria-label="Se déconnecter" title="Se déconnecter" className="size-8 rounded-[8px] grid place-items-center text-white/45 hover:text-white hover:bg-white/[.06] transition-colors"><Icon name="logout" size={15} /></button>
+          </div>
+        </div>
+      </aside>
+
+      {/* ================= ZONE PRINCIPALE ================= */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* barre du haut */}
+        <header className="no-print h-16 shrink-0 bg-white border-b border-line px-4 md:px-6 flex items-center gap-4">
+          <div className="lg:hidden">
+            <Menu align="left" width={240}
+              items={[...VIEWS.map((x) => ({ label: x.label, icon: x.icon, onClick: () => setView(x.v) })), { label: "Mon site", icon: "settings" as IconName, onClick: () => router.push("/onboarding") }, { label: "Se déconnecter", icon: "logout" as IconName, onClick: logout, danger: true }]}
+              trigger={(o, t) => <button onClick={t} aria-label="Menu" aria-expanded={o} className="size-9 rounded-[10px] border border-line grid place-items-center"><Icon name="menu" /></button>} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11.5px] text-muted truncate">{client.name} <span className="text-faint">/</span> {title}</p>
+            <h1 className="text-[16px] font-semibold tracking-[-0.01em] leading-tight">{title}</h1>
           </div>
 
-          <div className="ml-auto lg:ml-0 flex items-center gap-2">
-            <label className="hidden sm:flex h-10 px-3 rounded-full bg-white border border-line items-center gap-2 text-[12.5px] hover:border-line2 transition-colors">
+          <div className="hidden xl:block mx-auto"><PlantSwitch sites={sites} idx={idx} onPick={setSelected} /></div>
+
+          <div className="ml-auto xl:ml-0 flex items-center gap-2">
+            <span className="hidden md:inline-flex h-9 px-3 rounded-full border border-line items-center gap-2 text-[12px] text-ink2">
+              <span className="relative size-1.5"><span className="absolute inset-0 rounded-full" style={{ background: isLive() ? LIME : "#B5B8BE" }} /></span>{isLive() ? "Live" : "Simulation"}
+            </span>
+            <label className="hidden sm:flex h-9 px-3 rounded-full border border-line items-center gap-2 text-[12px] hover:border-line2 transition-colors">
               <Icon name="clock" size={14} className="text-muted" />
               <input type="date" value={date} min="2026-06-01" max="2026-09-20" aria-label="Date"
                 onChange={(e) => { setDate(e.target.value); setValidated({}); }} className="bg-transparent outline-none tabular" />
             </label>
             <button onClick={analyse} disabled={steps !== null}
-              className="h-10 pl-3 pr-4 rounded-full bg-black text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#26272B] active:scale-[.98] transition-all disabled:opacity-70">
-              <Icon name="refresh" size={15} className={steps !== null ? "spin" : ""} />Analyser
+              className="h-9 pl-3 pr-4 rounded-full bg-black text-white text-[12.5px] font-medium inline-flex items-center gap-2 hover:bg-[#26272B] active:scale-[.98] transition-all disabled:opacity-70">
+              <Icon name="refresh" size={14} className={steps !== null ? "spin" : ""} />Analyser
             </button>
-            <Menu align="right" width={240}
-              header={<div className="px-2.5 pt-1.5 pb-2.5 border-b border-line mb-1"><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px] text-muted">{client.name} · {client.mw} MW</p></div>}
-              items={[
-                { label: "Modifier mon site", icon: "settings", onClick: () => router.push("/onboarding") },
-                { label: "Imprimer le rapport", icon: "printer", onClick: () => window.print() },
-                { label: "Se déconnecter", icon: "logout", onClick: () => { signOut(); router.push("/"); }, danger: true },
-              ]}
-              trigger={(o, t) => <button onClick={t} aria-label="Compte" aria-expanded={o} className="size-10 rounded-full bg-white border border-line text-[12px] font-semibold grid place-items-center hover:border-line2 transition-colors">{initials(session.email)}</button>} />
           </div>
-        </div>
-        <div className="lg:hidden px-5 pb-3 overflow-x-auto"><PlantSwitch sites={sites} idx={idx} onPick={setSelected} /></div>
-      </header>
+        </header>
+        <div className="xl:hidden no-print bg-white border-b border-line px-4 md:px-6 py-2.5 overflow-x-auto"><PlantSwitch sites={sites} idx={idx} onPick={setSelected} /></div>
 
-      <main className="max-w-[1200px] mx-auto px-5 md:px-8 pb-16 flex flex-col gap-5">
-        {error && <p className="text-[13px] text-[#B23B3B]">{error}</p>}
+        {/* contenu */}
+        <main className="flex-1 overflow-y-auto">
+          <div key={view} className="p-4 md:p-6 flex flex-col gap-4 max-w-[1480px] mx-auto">
+            {error && <p className="text-[13px] text-[#B23B3B]">{error}</p>}
 
-        {/* ================= HÉRO ================= */}
-        <section className="rise relative rounded-[24px] overflow-hidden bg-[#2B2D31] text-white min-h-[440px] md:h-[460px]">
-          <img ref={img} src="/login.jpg" alt="" aria-hidden="true" onLoad={() => setPhoto(true)}
-            className={`kenburns absolute inset-0 w-full h-full object-cover object-[62%_center] grayscale transition-opacity duration-[1200ms] ${photo ? "opacity-100" : "opacity-0"}`} />
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(14,14,16,.78)_0%,rgba(14,14,16,.35)_55%,rgba(14,14,16,.1)_100%)]" />
-          <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,14,16,.55)_0%,rgba(14,14,16,0)_45%)]" />
-
-          <div key={cur.site + date} className="relative h-full p-6 md:p-10 flex flex-col justify-between gap-10">
-            <div className="flex items-center justify-between gap-3 rise">
-              <span className="h-8 px-3 rounded-full bg-white/10 border border-white/15 backdrop-blur-md inline-flex items-center gap-2 text-[12.5px] whitespace-nowrap">
-                <span className="relative size-2 shrink-0">
-                  <span className="absolute inset-0 rounded-full" style={{ background: alert ? ALERT : calm ? LIME : "#fff" }} />
-                  {alert && <span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} />}
-                </span>
-                {alert ? "Alerte" : calm ? "Rien à signaler" : "À surveiller"} · {cur.site}<span className="hidden sm:inline"> · {cur.river}</span>
-              </span>
-              {!calm && <span className="h-8 px-3 rounded-full bg-white/10 border border-white/15 backdrop-blur-md inline-flex items-center text-[12.5px] tabular whitespace-nowrap">Dans {cur.event.lead_days} jours</span>}
-            </div>
-
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-              <div className="flex flex-col gap-3 max-w-[620px]">
-                <span className="text-[clamp(76px,11vw,148px)] font-semibold leading-[.85] tracking-[-0.055em] tabular rise" style={{ animationDelay: "80ms" }}>
-                  <CountUp value={Math.round(cur.event.p_shutdown * 100)} format={(n) => `${Math.round(n)}%`} />
-                </span>
-                <p className="text-[19px] md:text-[21px] leading-snug text-white/85 rise" style={{ animationDelay: "160ms" }}>
-                  {calm
-                    ? <>de risque d&apos;arrêt pour {cur.site} sur 10 jours. La {cur.river} reste sous {cur.threshold_c} °C.</>
-                    : <>de risque que {cur.site} s&apos;arrête {frDateLong(cur.event.date)}. La {cur.river} dépasserait {cur.threshold_c} °C.</>}
-                </p>
-              </div>
-
-              <div className="w-full lg:w-[320px] rounded-[18px] bg-white/10 border border-white/15 backdrop-blur-xl p-5 flex flex-col gap-4 rise" style={{ animationDelay: "240ms" }}>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12.5px] text-white/60">{calm ? "Surcoût attendu" : "Économie possible"}</span>
-                  <span className="text-[44px] font-semibold tracking-[-0.04em] leading-none tabular" style={{ color: calm ? "#fff" : LIME }}>
-                    <CountUp value={calm ? cur.cost.without : cur.cost.savings} format={eur} />
-                  </span>
-                  <span className="text-[12.5px] text-white/60 tabular">{calm ? "Votre contrat suffit" : `sur +${eur(cur.cost.without)} de surcoût si vous ne faites rien`}</span>
+            {/* ======================== VUE D'ENSEMBLE ======================== */}
+            {view === "overview" && (
+              <>
+                {/* indicateurs */}
+                <div key={cur.site + date} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <Kpi delay={0} label="Risque d'arrêt · 10 j" icon="thermo"
+                    value={<CountUp value={Math.round(cur.event.p_shutdown * 100)} format={(n) => `${Math.round(n)} %`} />}
+                    sub={calm ? `${cur.site} · rien à signaler` : `${cur.site} · ${frDate(cur.event.date)}`} dot={alert ? ALERT : undefined}
+                    spark={cur.days.map((d) => d.p_over)} />
+                  <Kpi delay={60} label="Économie possible" icon="bolt" accent
+                    value={<CountUp value={cur.cost.savings} format={eur} />}
+                    sub={`fourchette ${eur(cur.cost.savings_min)} – ${eur(cur.cost.savings_max)}`} />
+                  <Kpi delay={120} label="Surcoût sans action" icon="chart"
+                    value={<CountUp value={cur.cost.without} format={(n) => `+${eur(n)}`} />}
+                    sub={`${exposed} MW exposés au marché`} />
+                  <Kpi delay={180} label={`Eau · ${cur.river}`} icon="wave"
+                    value={deg(cur.temp_now)} sub={`seuil ${cur.threshold_c} °C · pic ${deg(peak)}`} dot={peak > cur.threshold_c ? ALERT : undefined}
+                    spark={[...cur.history.slice(-7).map((h) => h.temp_c), ...cur.days.map((d) => d.q50)]} />
                 </div>
-                {!calm && (
-                  <button onClick={toPlan} className="h-11 rounded-[12px] bg-white text-ink text-[13.5px] font-medium inline-flex items-center justify-center gap-2 hover:bg-soft active:scale-[.98] transition-all">
-                    Voir le plan d&apos;action<Icon name="arrowright" size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
 
-        {/* ================= COURBE + COÛT ================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5">
-          <section className="rise card rounded-[24px] p-6 md:p-7 flex flex-col gap-5" style={{ animationDelay: "120ms" }}>
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h2 className="text-[18px] font-semibold tracking-[-0.01em]">Température de la {cur.river}</h2>
-                <p className="text-[13px] text-muted mt-1">Au-delà de {cur.threshold_c} °C, {cur.site} doit baisser ou couper sa production.</p>
-              </div>
-              <div className="flex items-end gap-6">
-                <Stat label="Aujourd'hui" value={deg(cur.temp_now)} />
-                <Stat label="Pic prévu" value={deg(peak)} hot={peak > cur.threshold_c} />
-              </div>
-            </div>
-            <TempChart s={cur} />
-          </section>
+                {/* courbe + centrale */}
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-4">
+                  <Panel delay={200} title={`Température de la ${cur.river}`} sub={`Observé 14 jours · prévision 10 jours · seuil légal ${cur.threshold_c} °C`}
+                    right={<span className="hidden sm:inline text-[12px] text-muted tabular whitespace-nowrap">{runId}</span>}>
+                    <TempChart s={cur} height={250} />
+                  </Panel>
 
-          <section className="rise card rounded-[24px] p-6 md:p-7 flex flex-col gap-6" style={{ animationDelay: "180ms" }}>
-            <div>
-              <h2 className="text-[18px] font-semibold tracking-[-0.01em]">Ce que ça vous coûte</h2>
-              <p className="text-[13px] text-muted mt-1">{exposed} MW exposés au prix du marché sur {client.mw} MW.</p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] text-muted">{calm ? "Surcoût attendu" : "Vous économisez"}</span>
-              <span className="text-[52px] font-semibold tracking-[-0.045em] leading-none tabular"><CountUp value={calm ? cur.cost.without : cur.cost.savings} format={eur} /></span>
-            </div>
-            <div key={cur.site + date} className="flex flex-col gap-3">
-              <div className="h-3 rounded-full bg-soft overflow-hidden flex bar-in">
-                <span className="h-full bg-black transition-all duration-700" style={{ width: `${withShare}%` }} />
-                <span className="h-full transition-all duration-700" style={{ width: `${100 - withShare}%`, background: LIME }} />
-              </div>
-              <Row dot="#E4E5E8" label="Sans rien faire" value={`+${eur(cur.cost.without)}`} />
-              <Row dot="#0E0E10" label="Avec le plan" value={`+${eur(cur.cost.with)}`} />
-              <Row dot={LIME} label="Économie" value={eur(cur.cost.savings)} strong sub={`${eur(cur.cost.savings_min)} – ${eur(cur.cost.savings_max)}`} />
-            </div>
-          </section>
-        </div>
+                  <section className="rise relative rounded-[16px] overflow-hidden bg-[#2B2D31] text-white min-h-[320px]" style={{ animationDelay: "260ms" }}>
+                    <img ref={img} src="/login.jpg" alt="" aria-hidden="true" onLoad={() => setPhoto(true)}
+                      className={`kenburns absolute inset-0 w-full h-full object-cover object-[62%_center] grayscale transition-opacity duration-[1200ms] ${photo ? "opacity-100" : "opacity-0"}`} />
+                    <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,14,16,.88)_0%,rgba(14,14,16,.2)_60%,rgba(14,14,16,.35)_100%)]" />
+                    <div key={cur.site} className="relative h-full p-5 flex flex-col justify-between gap-6">
+                      <div className="flex items-center justify-between fade">
+                        <span className="h-7 px-2.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md inline-flex items-center gap-2 text-[11.5px] whitespace-nowrap">
+                          <span className="relative size-1.5"><span className="absolute inset-0 rounded-full" style={{ background: alert ? ALERT : calm ? LIME : "#fff" }} />{alert && <span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} />}</span>
+                          {STATUS_LABEL[cur.status]}
+                        </span>
+                        {!calm && <span className="text-[11.5px] text-white/70 tabular">J-{cur.event.lead_days}</span>}
+                      </div>
+                      <div className="flex flex-col gap-1 rise">
+                        <span className="text-[12px] text-white/55">Centrale suivie</span>
+                        <span className="text-[24px] font-semibold tracking-[-0.02em]">{cur.site}</span>
+                        <span className="text-[13px] text-white/75 leading-snug">
+                          {calm ? `La ${cur.river} reste sous ${cur.threshold_c} °C sur 10 jours.` : `Arrêt probable ${frDateLong(cur.event.date)} : la ${cur.river} dépasserait ${cur.threshold_c} °C.`}
+                        </span>
+                        <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-white/15">
+                          <Mini label="Eau" value={deg(cur.temp_now)} />
+                          <Mini label="Pic" value={deg(peak)} />
+                          <Mini label="Risque" value={pct(cur.event.p_shutdown)} />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
 
-        {/* ================= PLAN D'ACTION ================= */}
-        <section id="plan" className="rise scroll-mt-24 flex flex-col gap-5 pt-4" style={{ animationDelay: "240ms" }}>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-[26px] font-semibold tracking-[-0.02em]">Plan d&apos;action</h2>
-              <p className="text-[14px] text-muted mt-1">
-                {calm ? "Aucune action nécessaire cette semaine." : isValid ? `${sentTitles.size} sur ${cur.actions.length} envoyés. Les messages partent en bac à sable.` : `${cur.actions.length} messages prêts. Rien ne part sans votre validation.`}
-              </p>
-            </div>
-            {!calm && (
-              <div className="flex items-center gap-2">
-                {isValid ? (
-                  <>
-                    <span className="h-10 px-4 rounded-full bg-white border border-line inline-flex items-center gap-2 text-[13px]"><span className="size-2 rounded-full" style={{ background: LIME }} />Plan validé</span>
-                    {sentTitles.size < cur.actions.length && <Btn kind="black" icon="send" onClick={sendAll} className="rounded-full">Tout envoyer</Btn>}
-                  </>
+                {/* centrales + plan */}
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
+                  <Panel delay={300} title="Centrales surveillées" sub="Cliquez une ligne pour l'afficher" pad={false}>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[560px] text-[12.5px] whitespace-nowrap">
+                        <thead>
+                          <tr className="text-[11px] uppercase tracking-[.06em] text-muted text-left">
+                            {["Centrale", "Eau", "Pic", "Arrêt", "Risque", "Statut"].map((h) => <th key={h} className="font-medium px-4 py-2.5 first:pl-5 last:pr-5">{h}</th>)}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sites.map((s) => {
+                            const on = s.site === cur.site;
+                            const pk = Math.max(...s.days.map((d) => d.q50));
+                            return (
+                              <tr key={s.site} onClick={() => setSelected(s.site)} className={`cursor-pointer border-t border-line transition-colors duration-200 ${on ? "bg-soft" : "hover:bg-[#FAFAFB]"}`}>
+                                <td className="px-4 py-3 pl-5 relative">
+                                  {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-black" />}
+                                  <p className="font-medium">{s.site}</p><p className="text-[11.5px] text-muted">{s.river}</p>
+                                </td>
+                                <td className="px-4 py-3 tabular">{deg(s.temp_now)}</td>
+                                <td className="px-4 py-3 tabular">{deg(pk)}</td>
+                                <td className="px-4 py-3 tabular">{s.status === "calme" ? <span className="text-muted">—</span> : dotDate(s.event.date)}</td>
+                                <td className="px-4 py-3">
+                                  <span className="flex items-center gap-2.5">
+                                    <span className="w-14 h-1.5 rounded-full bg-soft overflow-hidden"><span className="block h-full rounded-full bar-in" style={{ width: `${s.event.p_shutdown * 100}%`, background: s.status === "alerte" ? ALERT : "#0E0E10" }} /></span>
+                                    <span className="tabular w-9">{Math.round(s.event.p_shutdown * 100)}%</span>
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 pr-5"><StatusPill status={s.status} /></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Panel>
+
+                  <Panel delay={360} title="Plan d'action" sub={calm ? "Aucune action nécessaire" : isValid ? `${sentTitles.size} sur ${cur.actions.length} envoyés` : "En attente de validation"} right={planHeaderActions} pad={false}>
+                    {calm ? (
+                      <div className="px-5 pb-6 pt-2 flex items-center gap-3 text-[13px] text-muted"><span className="size-7 rounded-full grid place-items-center text-ink" style={{ background: LIME }}><Icon name="check" size={14} stroke={2.4} /></span>Votre contrat actuel suffit.</div>
+                    ) : (
+                      <div className="flex flex-col">
+                        {cur.actions.map((a, i) => {
+                          const done = sentTitles.has(a.title);
+                          return (
+                            <div key={a.title} className="group border-t border-line px-5 py-3 flex items-center gap-4 hover:bg-[#FAFAFB] transition-colors">
+                              <span className="text-[12px] text-muted tabular w-5">0{i + 1}</span>
+                              <button onClick={() => setOpenMsg(i)} className="flex-1 min-w-0 text-left">
+                                <p className="text-[13px] font-medium truncate group-hover:underline underline-offset-4">{a.title}</p>
+                                <p className="text-[11.5px] text-muted truncate">{DEST[a.to]} · {addr[a.to]}</p>
+                              </button>
+                              <span className="hidden sm:flex items-center gap-1.5 text-[12px] w-20"><Dot done={done} ready={isValid} />{done ? "Envoyé" : isValid ? "Prêt" : "Brouillon"}</span>
+                              {done
+                                ? <button onClick={() => setOpenMsg(i)} className="h-8 w-[84px] rounded-full text-[12px] border border-line hover:border-ink transition-colors">Voir</button>
+                                : <button onClick={() => trySend(i)} className={`h-8 w-[84px] rounded-full text-[12px] font-medium transition-all active:scale-[.97] ${isValid ? "bg-black text-white hover:bg-[#26272B]" : "bg-soft text-faint"}`}>Envoyer</button>}
+                            </div>
+                          );
+                        })}
+                        <div className="border-t border-line px-5 py-3 flex items-center gap-4 text-[12px] text-muted">
+                          <span className="flex-1">Coût avec le plan</span>
+                          <span className="w-40 h-1.5 rounded-full bg-soft overflow-hidden flex"><span className="h-full bg-black" style={{ width: `${withShare}%` }} /><span className="h-full" style={{ width: `${100 - withShare}%`, background: LIME }} /></span>
+                          <span className="tabular text-ink">+{eur(cur.cost.with)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </Panel>
+                </div>
+              </>
+            )}
+
+            {/* ======================== PLAN D'ACTION ======================== */}
+            {view === "plan" && (
+              <>
+                <div className="rise flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[13px] text-muted">{cur.site} · {calm ? "aucune action" : `${cur.actions.length} messages · rien ne part sans validation · envoi en bac à sable`}</p>
+                  {planHeaderActions}
+                </div>
+                {calm ? (
+                  <Panel title="Aucune action nécessaire" sub={`La ${cur.river} reste sous le seuil. Votre contrat actuel suffit.`}><span /></Panel>
                 ) : (
-                  <>
-                    <Menu align="right" width={230} items={["Déjà couvert", "Trop cher", "Pas d'accord avec la prévision"].map((r) => ({ label: r, onClick: () => refuse(r) }))}
-                      trigger={(o, t) => <button onClick={t} aria-expanded={o} className="h-10 px-4 rounded-full text-[13px] text-ink2 hover:bg-white transition-colors">Refuser</button>} />
-                    <Btn kind="black" icon="check" onClick={validate} className="rounded-full">Valider le plan</Btn>
-                  </>
+                  <div key={cur.site} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {cur.actions.map((a, i) => {
+                      const done = sentTitles.has(a.title);
+                      return (
+                        <article key={a.title} className="rise card rounded-[16px] p-5 flex flex-col gap-4 min-h-[280px] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-pop" style={{ animationDelay: `${i * 70}ms` }}>
+                          <div className="flex items-center justify-between text-[12px] text-muted"><span className="tabular">Action 0{i + 1}</span><span>{DEST[a.to]}</span></div>
+                          <h3 className="text-[18px] font-semibold tracking-[-0.01em]">{a.title}</h3>
+                          <p className="text-[13px] text-muted leading-relaxed flex-1 line-clamp-5">{drafts[`${cur.site}-${i}`] ?? a.text}</p>
+                          <div className="flex items-center gap-2 pt-3 border-t border-line">
+                            <span className="flex items-center gap-1.5 text-[12px] mr-auto"><Dot done={done} ready={isValid} />{done ? "Envoyé" : isValid ? "Prêt" : "Brouillon"}</span>
+                            <button onClick={() => setOpenMsg(i)} className="h-8 px-3 rounded-full text-[12px] border border-line hover:border-ink transition-colors">{done ? "Voir" : "Modifier"}</button>
+                            {!done && <button onClick={() => trySend(i)} className={`h-8 px-3.5 rounded-full text-[12px] font-medium transition-all active:scale-[.97] ${isValid ? "bg-black text-white hover:bg-[#26272B]" : "bg-soft text-faint"}`}>Envoyer</button>}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
                 )}
-              </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Kpi delay={240} label="Sans rien faire" icon="chart" value={`+${eur(cur.cost.without)}`} sub="surcoût attendu" />
+                  <Kpi delay={300} label="Avec le plan" icon="check" value={`+${eur(cur.cost.with)}`} sub="surcoût restant" />
+                  <Kpi delay={360} label="Économie" icon="bolt" accent value={eur(cur.cost.savings)} sub={`${eur(cur.cost.savings_min)} – ${eur(cur.cost.savings_max)}`} />
+                </div>
+              </>
+            )}
+
+            {/* ======================== HISTORIQUE ======================== */}
+            {view === "history" && (
+              <Panel title="Journal des décisions et envois" sub="Chaque décision est enregistrée et sert à évaluer Amont" pad={false}>
+                {activity.length === 0 ? (
+                  <div className="px-5 pb-10 pt-6 flex flex-col items-center gap-3 text-center">
+                    <span className="size-10 rounded-full bg-soft grid place-items-center"><Icon name="inbox" /></span>
+                    <p className="text-[13px] text-muted">Aucune décision pour l&apos;instant.</p>
+                    <Btn kind="black" size="sm" onClick={() => setView("plan")} className="rounded-full">Ouvrir le plan d&apos;action</Btn>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-[12.5px] whitespace-nowrap">
+                      <thead><tr className="text-[11px] uppercase tracking-[.06em] text-muted text-left">{["Heure", "Événement", "Centrale", "Détail", "Destinataire"].map((h) => <th key={h} className="font-medium px-4 py-2.5 first:pl-5">{h}</th>)}</tr></thead>
+                      <tbody>
+                        {activity.map((a) => (
+                          <tr key={a.id} className="fade border-t border-line">
+                            <td className="px-4 py-3 pl-5 tabular text-muted">{a.at}</td>
+                            <td className="px-4 py-3"><span className="flex items-center gap-2"><span className="size-1.5 rounded-full" style={{ background: a.ok ? LIME : "#B5B8BE" }} />{a.kind}</span></td>
+                            <td className="px-4 py-3 font-medium">{a.site}</td>
+                            <td className="px-4 py-3">{a.text}</td>
+                            <td className="px-4 py-3 text-muted">{a.sub || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
             )}
           </div>
+        </main>
 
-          {calm ? (
-            <div className="card rounded-[24px] p-10 flex flex-col items-center gap-3 text-center">
-              <span className="size-12 rounded-full grid place-items-center" style={{ background: LIME }}><Icon name="check" size={20} stroke={2.2} /></span>
-              <p className="text-[17px] font-medium">Votre contrat actuel suffit.</p>
-              <p className="text-[13.5px] text-muted max-w-[420px]">La {cur.river} reste sous le seuil. Amont vous préviendra si la situation change.</p>
-            </div>
-          ) : (
-            <div key={cur.site + date} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {cur.actions.map((a, i) => {
-                const done = sentTitles.has(a.title);
-                const text = drafts[`${cur.site}-${i}`] ?? a.text;
-                return (
-                  <article key={a.title} className="rise group card rounded-[22px] p-6 flex flex-col gap-4 min-h-[270px] transition-all duration-300 hover:-translate-y-1 hover:shadow-pop" style={{ animationDelay: `${300 + i * 80}ms` }}>
-                    <div className="flex items-center justify-between text-[12.5px] text-muted">
-                      <span className="tabular">0{i + 1}</span>
-                      <span>{DEST[a.to]}</span>
-                    </div>
-                    <h3 className="text-[21px] font-semibold tracking-[-0.02em] leading-tight">{a.title}</h3>
-                    <p className="text-[13.5px] text-muted leading-relaxed line-clamp-4 flex-1">{text}</p>
-                    <div className="flex items-center gap-2 pt-1">
-                      <span className="flex items-center gap-2 text-[12.5px] mr-auto">
-                        <span className={`size-2 rounded-full transition-colors duration-300 ${done ? "" : isValid ? "bg-black" : "bg-line2"}`} style={done ? { background: LIME } : undefined} />
-                        {done ? "Envoyé" : isValid ? "Prêt" : "Brouillon"}
-                      </span>
-                      <button onClick={() => setOpenMsg(i)} className="h-9 px-3.5 rounded-full text-[12.5px] border border-line hover:border-ink transition-colors">{done ? "Voir" : "Modifier"}</button>
-                      {!done && (
-                        <button onClick={() => (isValid ? send(i) : notify("Validez d'abord le plan"))}
-                          className={`h-9 px-4 rounded-full text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[.97] ${isValid ? "bg-black text-white hover:bg-[#26272B]" : "bg-soft text-faint cursor-not-allowed"}`}>
-                          Envoyer<Icon name="arrowright" size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* ================= ACTIVITÉ ================= */}
-        {activity.length > 0 && (
-          <section className="fade card rounded-[24px] p-6 md:p-7 flex flex-col gap-2">
-            <h2 className="text-[16px] font-semibold mb-2">Activité</h2>
-            {activity.map((a) => (
-              <div key={a.id} className="fade flex items-center gap-4 py-2.5 border-t border-line first-of-type:border-t-0 text-[13.5px]">
-                <span className="text-muted tabular w-12">{a.at}</span>
-                <span className="size-2 rounded-full shrink-0" style={{ background: a.ok ? LIME : "#B5B8BE" }} />
-                <span className="flex-1 min-w-0 truncate">{a.text}</span>
-                <span className="text-muted truncate max-w-[45%] hidden sm:block">{a.sub}</span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <footer className="flex flex-wrap justify-between gap-3 text-[12px] text-muted pt-4">
-          <span>{isLive() ? "Données en direct" : "Données simulées"} · Hub&apos;Eau · Open-Meteo · prévision Timestral · {frDate(date)}</span>
-          <a href={cur.langfuse_url} target="_blank" rel="noreferrer" className="hover:text-ink transition-colors">Comment Amont a décidé ↗</a>
+        {/* barre d'état */}
+        <footer className="no-print h-9 shrink-0 bg-white border-t border-line px-4 md:px-6 flex items-center gap-5 text-[11.5px] text-muted">
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: steps !== null ? "#B5B8BE" : LIME }} />{steps !== null ? "Analyse en cours…" : `Dernière analyse ${lastRun}`}</span>
+          <span className="hidden md:inline tabular">{runId}</span>
+          <span className="hidden md:inline">{cur.sources}</span>
+          <a href={cur.langfuse_url} target="_blank" rel="noreferrer" className="ml-auto hover:text-ink transition-colors">Trace Langfuse ↗ · {String(cur.latency_s).replace(".", ",")} s</a>
         </footer>
-      </main>
+      </div>
 
       {/* ================= MESSAGE ================= */}
       {openMsg !== null && cur.actions[openMsg] && (
@@ -325,8 +430,8 @@ export default function Dashboard() {
 
       {/* ================= ANALYSE ================= */}
       {steps !== null && (
-        <div className="pop fixed right-5 top-[84px] z-50 w-[320px] rounded-[18px] bg-black text-white p-5 flex flex-col gap-3 shadow-pop" role="status">
-          <span className="text-[14px] font-semibold">Analyse en cours</span>
+        <div className="pop fixed right-5 top-[76px] z-50 w-[320px] rounded-[16px] bg-black text-white p-5 flex flex-col gap-3 shadow-pop" role="status">
+          <span className="text-[13.5px] font-semibold">Analyse en cours</span>
           {cur.agents.map((a, i) => {
             const done = i < steps, active = i === steps;
             return (
@@ -343,10 +448,10 @@ export default function Dashboard() {
 
       {/* ================= TOAST ================= */}
       {toast && (
-        <div className="slidein fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-[min(520px,calc(100vw-32px))] bg-black text-white rounded-full pl-4 pr-2 py-2 flex items-center gap-3 shadow-pop" role="status">
+        <div className="slidein fixed bottom-12 right-5 z-50 max-w-[min(440px,calc(100vw-32px))] bg-black text-white rounded-[12px] pl-4 pr-2 py-2 flex items-center gap-3 shadow-pop" role="status">
           <span className="size-2 rounded-full shrink-0" style={{ background: LIME }} />
           <span className="text-[13px] leading-snug">{toast}</span>
-          <button onClick={() => setToast(null)} aria-label="Fermer" className="size-7 rounded-full grid place-items-center hover:bg-white/10 shrink-0"><Icon name="x" size={13} /></button>
+          <button onClick={() => setToast(null)} aria-label="Fermer" className="size-7 rounded-[8px] grid place-items-center hover:bg-white/10 shrink-0"><Icon name="x" size={13} /></button>
         </div>
       )}
     </div>
@@ -356,37 +461,73 @@ export default function Dashboard() {
 /* ================= éléments ================= */
 function PlantSwitch({ sites, idx, onPick }: { sites: Site[]; idx: number; onPick: (s: string) => void }) {
   return (
-    <div className="relative inline-grid p-1 rounded-full bg-white border border-line" style={{ gridTemplateColumns: `repeat(${sites.length}, minmax(120px, 1fr))` }} role="tablist" aria-label="Centrale">
-      <span className="absolute top-1 bottom-1 left-1 rounded-full bg-black transition-transform duration-300 ease-out"
+    <div className="relative inline-grid p-1 rounded-full bg-soft" style={{ gridTemplateColumns: `repeat(${sites.length}, minmax(112px, 1fr))` }} role="tablist" aria-label="Centrale">
+      <span className="absolute top-1 bottom-1 left-1 rounded-full bg-white shadow-soft transition-transform duration-300 ease-out"
         style={{ width: `calc((100% - 8px) / ${sites.length})`, transform: `translateX(${idx * 100}%)` }} />
       {sites.map((s, i) => (
         <button key={s.site} role="tab" aria-selected={i === idx} onClick={() => onPick(s.site)}
-          className={`relative z-10 h-9 px-4 rounded-full text-[13px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors duration-300 ${i === idx ? "text-white" : "text-ink2 hover:text-ink"}`}>
+          className={`relative z-10 h-8 px-3 rounded-full text-[12.5px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors duration-300 ${i === idx ? "text-ink font-medium" : "text-muted hover:text-ink"}`}>
           {s.status === "alerte" && <span className="size-1.5 rounded-full" style={{ background: ALERT }} />}
           {s.site.replace("-sur-Seine", "")}
-          <span className={`tabular text-[12px] ${i === idx ? "text-white/60" : "text-muted"}`}>{Math.round(s.event.p_shutdown * 100)}%</span>
+          <span className="tabular text-[11.5px] text-muted font-normal">{Math.round(s.event.p_shutdown * 100)}%</span>
         </button>
       ))}
     </div>
   );
 }
 
-const Stat = ({ label, value, hot = false }: { label: string; value: string; hot?: boolean }) => (
-  <div className="text-right">
-    <p className="text-[12px] text-muted">{label}</p>
-    <p className="text-[22px] font-semibold tracking-[-0.02em] tabular flex items-center gap-2 justify-end">
-      {hot && <span className="size-2 rounded-full" style={{ background: ALERT }} />}{value}
-    </p>
-  </div>
-);
+function Panel({ title, sub, right, children, pad = true, delay = 0 }: { title: string; sub?: string; right?: ReactNode; children: ReactNode; pad?: boolean; delay?: number }) {
+  return (
+    <section className="rise card rounded-[16px] flex flex-col min-w-0" style={{ animationDelay: `${delay}ms` }}>
+      <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0"><h2 className="text-[14px] font-semibold">{title}</h2>{sub && <p className="text-[12px] text-muted mt-0.5">{sub}</p>}</div>
+        {right}
+      </div>
+      <div className={pad ? "px-5 pb-5" : ""}>{children}</div>
+    </section>
+  );
+}
 
-const Row = ({ dot, label, value, strong = false, sub }: { dot: string; label: string; value: string; strong?: boolean; sub?: string }) => (
-  <div className="flex items-center gap-3 text-[13.5px]">
-    <span className="size-2.5 rounded-full shrink-0" style={{ background: dot }} />
-    <span className={`flex-1 ${strong ? "font-medium" : "text-ink2"}`}>{label}</span>
-    {sub && <span className="text-[12px] text-muted tabular hidden sm:block">{sub}</span>}
-    <span className={`tabular ${strong ? "font-semibold" : ""}`}>{value}</span>
-  </div>
+function Kpi({ label, value, sub, icon, accent = false, dot, spark, delay = 0 }: { label: string; value: ReactNode; sub: string; icon: IconName; accent?: boolean; dot?: string; spark?: number[]; delay?: number }) {
+  return (
+    <div className="rise card rounded-[16px] p-5 flex flex-col gap-3 min-w-0 relative overflow-hidden transition-shadow duration-300 hover:shadow-pop" style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] text-muted truncate">{label}</span>
+        <span className="size-7 rounded-[8px] grid place-items-center shrink-0" style={accent ? { background: LIME } : { background: "#F2F3F5" }}><Icon name={icon} size={14} /></span>
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        <span className="text-[30px] font-semibold tracking-[-0.035em] leading-none tabular flex items-center gap-2.5">
+          {dot && <span className="relative size-2 shrink-0"><span className="absolute inset-0 rounded-full" style={{ background: dot }} /><span className="absolute inset-0 rounded-full ping" style={{ background: dot }} /></span>}
+          {value}
+        </span>
+        {spark && <Spark data={spark} />}
+      </div>
+      <span className="text-[12px] text-muted truncate">{sub}</span>
+    </div>
+  );
+}
+
+function Spark({ data }: { data: number[] }) {
+  const W = 84, H = 30;
+  const lo = Math.min(...data), hi = Math.max(...data);
+  const p = data.map((v, i) => `${i ? "L" : "M"}${((i / (data.length - 1)) * W).toFixed(1)},${(H - 2 - ((v - lo) / (hi - lo || 1)) * (H - 4)).toFixed(1)}`).join(" ");
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="shrink-0 hidden sm:block" aria-hidden="true">
+      <path d={p} fill="none" stroke="#0E0E10" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="chart-draw" />
+    </svg>
+  );
+}
+
+const Mini = ({ label, value }: { label: string; value: string }) => (
+  <div><p className="text-[11px] text-white/50">{label}</p><p className="text-[14px] font-medium tabular">{value}</p></div>
+);
+const Dot = ({ done, ready }: { done: boolean; ready: boolean }) => (
+  <span className={`size-1.5 rounded-full transition-colors duration-300 ${done ? "" : ready ? "bg-black" : "bg-line2"}`} style={done ? { background: LIME } : undefined} />
+);
+const StatusPill = ({ status }: { status: Site["status"] }) => (
+  <span className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-[11.5px] whitespace-nowrap ${status === "alerte" ? "bg-black text-white" : status === "incertain" ? "border border-ink text-ink" : "bg-soft text-muted"}`}>
+    {status === "alerte" && <span className="size-1.5 rounded-full" style={{ background: ALERT }} />}{STATUS_LABEL[status]}
+  </span>
 );
 
 function MessageModal({ a, i, to, text, sent, valid, onText, onSend, onValidate, onClose }: {
@@ -401,23 +542,20 @@ function MessageModal({ a, i, to, text, sent, valid, onText, onSend, onValidate,
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={a.title}>
       <button className="fade absolute inset-0 bg-black/40 backdrop-blur-sm cursor-default" onClick={onClose} aria-label="Fermer" />
-      <div className="pop relative w-full max-w-[520px] bg-white rounded-[24px] p-7 flex flex-col gap-5 shadow-pop">
+      <div className="pop relative w-full max-w-[520px] bg-white rounded-[20px] p-6 flex flex-col gap-4 shadow-pop">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[12.5px] text-muted tabular">0{i + 1} · {DEST[a.to]}</p>
-            <h3 className="text-[22px] font-semibold tracking-[-0.02em] mt-1">{a.title}</h3>
-          </div>
-          <button onClick={onClose} aria-label="Fermer" className="size-9 rounded-full border border-line grid place-items-center hover:border-ink transition-colors"><Icon name="x" size={14} /></button>
+          <div><p className="text-[12px] text-muted tabular">Action 0{i + 1} · {DEST[a.to]}</p><h3 className="text-[19px] font-semibold tracking-[-0.01em] mt-1">{a.title}</h3></div>
+          <button onClick={onClose} aria-label="Fermer" className="size-8 rounded-full border border-line grid place-items-center hover:border-ink transition-colors"><Icon name="x" size={13} /></button>
         </div>
-        <div className="h-11 px-4 rounded-[12px] bg-soft flex items-center gap-3 text-[13px]"><span className="text-muted">À</span><span className="truncate">{to}</span></div>
+        <div className="h-10 px-3.5 rounded-[10px] bg-soft flex items-center gap-3 text-[12.5px]"><span className="text-muted">À</span><span className="truncate">{to}</span></div>
         <textarea value={text} onChange={(e) => onText(e.target.value)} readOnly={sent} rows={6} aria-label="Message"
-          className="w-full rounded-[14px] border border-line p-4 text-[14px] leading-relaxed outline-none focus:border-ink focus:ring-4 focus:ring-black/[.04] transition-all resize-none read-only:bg-soft read-only:text-ink2" />
+          className="w-full rounded-[12px] border border-line p-3.5 text-[13.5px] leading-relaxed outline-none focus:border-ink focus:ring-4 focus:ring-black/[.04] transition-all resize-none read-only:bg-soft read-only:text-ink2" />
         <div className="flex items-center gap-2">
           <span className="text-[12px] text-muted mr-auto">{sent ? "Déjà envoyé (bac à sable)" : "Modifiable avant envoi"}</span>
-          <button onClick={onClose} className="h-10 px-4 rounded-full text-[13px] hover:bg-soft transition-colors">Fermer</button>
+          <button onClick={onClose} className="h-9 px-4 rounded-full text-[12.5px] hover:bg-soft transition-colors">Fermer</button>
           {!sent && (valid
-            ? <Btn kind="black" icon="send" onClick={onSend} className="rounded-full">Envoyer</Btn>
-            : <Btn kind="black" icon="check" onClick={onValidate} className="rounded-full">Valider le plan</Btn>)}
+            ? <Btn kind="black" size="sm" icon="send" onClick={onSend} className="rounded-full !h-9">Envoyer</Btn>
+            : <Btn kind="black" size="sm" icon="check" onClick={onValidate} className="rounded-full !h-9">Valider le plan</Btn>)}
         </div>
       </div>
     </div>
