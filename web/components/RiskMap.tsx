@@ -29,6 +29,7 @@ export default function RiskMap({ sites, selected, client, onSelect, mode, zoom 
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rot, setRot] = useState(-10);
+  const [hover, setHover] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number; px: number; py: number; r: number } | null>(null);
 
   useEffect(() => {
@@ -114,11 +115,16 @@ export default function RiskMap({ sites, selected, client, onSelect, mode, zoom 
               return (
                 <Marker key={s.site} x={x} y={y} h={d3 ? 16 + s.event.p_shutdown * 115 : 0} tilt={tilt} rot={r} scale={scale} color={t} dim={dim} selected={sel}
                   ariaLabel={`${s.site} : ${Math.round(s.event.p_shutdown * 100)} % de risque d'arrêt`} pulse={s.status === "alerte"} onClick={onSelect ? () => onSelect(s.site) : undefined}
+                  onHover={(on) => setHover(on ? s.site : null)} lift={hover === s.site || sel}
                   label={
-                    <span className={`flex items-center gap-1.5 h-6 pl-2 pr-1.5 rounded-[6px] text-[10.5px] font-medium whitespace-nowrap border transition-colors ${sel ? "bg-black text-white border-black" : "bg-white text-ink border-line shadow-soft"}`}>
-                      {s.site.toUpperCase()}
-                      <span className="h-4 px-1 rounded-[4px] grid place-items-center tabular" style={{ background: t.fill, color: t.text }}>{Math.round(s.event.p_shutdown * 100)}%</span>
-                    </span>
+                    !d3 || sel || hover === s.site ? (
+                      <span className={`flex items-center gap-1.5 h-6 pl-2 pr-1.5 rounded-[6px] text-[10.5px] font-medium whitespace-nowrap border transition-colors ${sel ? "bg-black text-white border-black" : "bg-white text-ink border-line shadow-soft"}`}>
+                        {s.site.toUpperCase()}
+                        <span className="h-4 px-1 rounded-[4px] grid place-items-center tabular" style={{ background: t.fill, color: t.text }}>{Math.round(s.event.p_shutdown * 100)}%</span>
+                      </span>
+                    ) : (
+                      <span title={s.site} className="h-5 px-1.5 rounded-[5px] grid place-items-center text-[10px] font-semibold tabular border shadow-soft" style={{ background: t.fill, color: t.text, borderColor: t.edge }}>{Math.round(s.event.p_shutdown * 100)}%</span>
+                    )
                   } />
               );
             })}
@@ -130,15 +136,15 @@ export default function RiskMap({ sites, selected, client, onSelect, mode, zoom 
 }
 
 type Col = { fill: string; edge: string; side: string; top: string; text: string };
-function Marker({ x, y, h, tilt, rot, color, label, onClick, dim = false, selected = false, pulse = false, square = false, scale, ariaLabel, labelScale = 1.1 }: {
-  labelScale?: number;
+function Marker({ x, y, h, tilt, rot, color, label, onClick, dim = false, selected = false, pulse = false, square = false, scale, ariaLabel, labelScale = 1.1, onHover, lift = false }: {
+  labelScale?: number; onHover?: (on: boolean) => void; lift?: boolean;
   ariaLabel?: string; x: number; y: number; h: number; tilt: number; rot: number; color: Col; label: React.ReactNode; onClick?: () => void; dim?: boolean; selected?: boolean; pulse?: boolean; square?: boolean; scale: number;
 }) {
   const S = square ? 18 : 22;
   const W = 16;
   const ease = "1s cubic-bezier(.2,.75,.2,1)";
   return (
-    <div className="absolute" style={{ left: `${x}%`, top: `${y}%`, width: 0, height: 0, transformStyle: "preserve-3d", opacity: dim ? 0.25 : 1, transition: "opacity .3s" }}>
+    <div className="absolute" onMouseEnter={onHover ? () => onHover(true) : undefined} onMouseLeave={onHover ? () => onHover(false) : undefined} style={{ left: `${x}%`, top: `${y}%`, width: 0, height: 0, transformStyle: "preserve-3d", opacity: dim ? 0.25 : 1, transition: "opacity .3s", zIndex: lift ? 5 : 1 }}>
       {/* tuile au sol */}
       <button type="button" onClick={onClick} tabIndex={onClick ? 0 : -1} aria-label={ariaLabel}
         className={`absolute rounded-[5px] border-2 ${onClick ? "cursor-pointer" : "cursor-default"}`}

@@ -54,14 +54,17 @@ export const Icon = ({ name, size = 16, className = "", stroke = 1.6 }: { name: 
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">{P[name]}</svg>
 );
 
-/* ============ Logo ============ */
-export const Logo = ({ className = "" }: { className?: string }) => (
-  <span className={`flex items-center gap-2 ${className}`}>
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M2 19.5 9.5 4.5 13 11" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
-      <path d="M11.5 19.5c3-4.6 6-4.6 10 0" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-    </svg>
-    <span className="text-[17px] font-semibold tracking-[-0.01em]">Amont</span>
+/* ============ Logo : anneau de 8 carrés ============ */
+const RING: [number, number][] = [[1, 0], [2, 0], [0, 1], [3, 1], [0, 2], [3, 2], [1, 3], [2, 3]];
+export const LogoMark = ({ size = 22, className = "" }: { size?: number; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" className={`shrink-0 ${className}`} aria-hidden="true">
+    {RING.map(([x, y]) => <rect key={`${x}${y}`} x={x * 10 + 1} y={y * 10 + 1} width="8" height="8" fill="currentColor" />)}
+  </svg>
+);
+export const Logo = ({ className = "", size = 22, word = true }: { className?: string; size?: number; word?: boolean }) => (
+  <span className={`flex items-center gap-2.5 ${className}`}>
+    <LogoMark size={size} />
+    {word && <span className="text-[17px] font-semibold tracking-[-0.01em]">Amont</span>}
   </span>
 );
 

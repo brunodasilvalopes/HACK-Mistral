@@ -227,7 +227,7 @@ export default function Dashboard() {
   };
 
   const navMenus: { label: string; items: MenuItem[] }[] = [
-    { label: "Sites", items: [{ label: client.name, icon: "building", hint: "actif", onClick: () => {} }, { label: "Modifier le site", icon: "settings", onClick: () => router.push("/onboarding") }] },
+    { label: "Sites", items: [{ label: client.name, icon: "building", hint: "actif", onClick: () => window.scrollTo({ top: 0, behavior: "smooth" }) }, { label: "Modifier le site", icon: "settings", onClick: () => router.push("/onboarding") }] },
     { label: "Prévisions", items: [{ label: "Prévisions 10 jours", icon: "thermo", onClick: () => goTab("previsions") }, { label: "Vue 3D", icon: "cube", onClick: () => setMode("3d") }, { label: "Vue 2D", icon: "layers", onClick: () => setMode("2d") }] },
     { label: "Actions", items: [{ label: "Plan d'action", icon: "send", onClick: () => goTab("plan") }, { label: "Valider le plan", icon: "check", onClick: validate }, { label: "Messages envoyés", icon: "inbox", onClick: () => goTab("messages") }] },
     { label: "Marché", items: [{ label: "Coûts par centrale", icon: "chart", onClick: () => goTab("centrales") }, { label: "Jauge prix", icon: "bolt", onClick: () => setGauge("prix") }] },
@@ -253,142 +253,8 @@ export default function Dashboard() {
   }[gauge];
   const gp = (x: number) => Math.min(100, Math.max(0, ((x - g.min) / (g.max - g.min)) * 100));
 
-  return (
-    <div className="min-h-screen pb-10">
-      {/* ===================== BARRE DE NAVIGATION ===================== */}
-      <header className="no-print h-[72px] px-5 flex items-center gap-1.5">
-        <button onClick={() => router.push("/")} className="mr-4" aria-label="Accueil Amont"><Logo /></button>
-        <Menu align="left" width={240} items={[...navMenus.flatMap((m) => m.items.slice(0, 1))]}
-          trigger={(o, t) => <button onClick={t} aria-label="Menu" aria-expanded={o} className="size-10 rounded-[10px] bg-white border border-line grid place-items-center hover:border-line2 mr-1"><Icon name="menu" /></button>} />
-        <nav className="hidden lg:flex items-center gap-1.5" aria-label="Navigation principale">
-          {navMenus.map((m) => <Menu key={m.label} items={m.items} trigger={(o, t) => <NavPill label={m.label} open={o} onClick={t} />} />)}
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <Menu align="right" width={340}
-            header={<p className="px-2.5 pt-1.5 pb-2 text-[12px] text-muted">Notifications</p>}
-            items={[
-              ...sites.filter((s) => s.status !== "calme").map((s) => ({ label: `${s.site} · ${pct(s.event.p_shutdown)} · ${frDate(s.event.date)}`, icon: "thermo" as IconName, hint: STATUS[s.status].label, onClick: () => pick(s.site) })),
-              ...(!isValid && !calm ? [{ label: `Plan ${cur.site} à valider`, icon: "check" as IconName, onClick: () => goTab("plan") }] : []),
-              ...outbox.slice(0, 3).map((o) => ({ label: `${o.title} envoyé`, icon: "send" as IconName, hint: o.at, onClick: () => goTab("messages") })),
-            ]}
-            trigger={(o, t) => (
-              <button onClick={t} aria-label="Notifications" aria-expanded={o} className="relative size-10 rounded-full bg-white border border-line grid place-items-center hover:border-line2">
-                <Icon name="bell" />
-                {alertsCount > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red text-white text-[10px] font-semibold grid place-items-center border-2 border-app">{alertsCount}</span>}
-              </button>
-            )} />
-          <Menu align="right" width={240}
-            header={<div className="px-2.5 pt-1.5 pb-2.5 border-b border-line mb-1"><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px] text-muted">{client.name}</p></div>}
-            items={[{ label: "Profil du site", icon: "user", onClick: () => router.push("/onboarding") }, { label: "Se déconnecter", icon: "logout", onClick: logout, danger: true }]}
-            trigger={(o, t) => <button onClick={t} aria-label="Compte" aria-expanded={o} className="size-10 rounded-full bg-black text-white text-[13px] font-semibold grid place-items-center ring-2 ring-white">{initials(session.email)}</button>} />
-        </div>
-      </header>
-
-      {/* ===================== EN-TÊTE ===================== */}
-      <div className="px-5 pt-3 pb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <IconBtn icon="back" label="Retour à l'accueil" size={40} onClick={() => router.push("/")} className="no-print" />
-        <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{client.name}</h1>
-        <div className="flex items-center gap-1.5">
-          <Chip tone="yellow" size="lg">{cur.river}</Chip><span className="text-muted">–</span>
-          <Chip tone="lime" size="lg">{cur.site}</Chip><span className="text-muted">–</span>
-          <Chip tone="violet" size="lg">{client.city}</Chip>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Select label="Centrale" value={cur.site} options={sites.map((s) => ({ value: s.site, label: s.site }))} onChange={pick} minWidth={180} />
-          <label className="h-10 pl-3.5 pr-2.5 rounded-[10px] bg-white border border-line hover:border-line2 inline-flex items-center gap-2 text-[12.5px]">
-            <span className="text-muted">Date</span>
-            <input type="date" value={date} min="2026-06-01" max="2026-09-20" onChange={(e) => { setDate(e.target.value); setValidated({}); }} className="outline-none text-ink tabular bg-transparent" />
-          </label>
-          <span className="h-10 px-3.5 rounded-[10px] bg-white border border-line inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Run ID</span><span className="tabular">{runId}</span></span>
-          <span className="h-10 px-3.5 rounded-[10px] bg-white border border-line inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Source</span><span className="flex items-center gap-1.5"><span className={`size-1.5 rounded-full ${isLive() ? "bg-[#4C9A2A]" : "bg-faint"}`} />{isLive() ? "Live" : "Simulation"}</span></span>
-          <span className="h-10 pl-3.5 pr-2 rounded-[10px] bg-white border border-line inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Statut</span><Chip tone={STATUS[cur.status].tone}>{STATUS[cur.status].label}</Chip></span>
-          <IconBtn icon="refresh" label="Relancer l'analyse" size={40} onClick={analyse} spin={steps !== null} className="no-print" />
-          <Btn kind="black" onClick={validate} disabled={calm || isValid} className="no-print min-w-[92px]">{isValid ? <><Icon name="check" />Validé</> : "Valider"}</Btn>
-          <Btn kind="white" icon="printer" onClick={() => window.print()} className="no-print">Rapport</Btn>
-        </div>
-      </div>
-
-      {/* ===================== ZONE PRINCIPALE ===================== */}
-      <div className="px-5 grid grid-cols-[40px_200px_minmax(0,1fr)] 2xl:grid-cols-[40px_210px_minmax(0,1fr)_300px] gap-3 xl:h-[456px]">
-        {/* rail */}
-        <aside className="no-print flex flex-col gap-2 pt-1">
-          {rail.map((r) => (
-            <IconBtn key={r.label} icon={r.icon} label={r.label} size={36} active={r.tab ? tab === r.tab : false} onClick={r.onClick ?? (() => goTab(r.tab!))} />
-          ))}
-        </aside>
-
-        {/* cartes centrales */}
-        <aside className="flex flex-col gap-1.5 min-h-0 overflow-y-auto">
-          {sites.map((s, i) => {
-            const sel = s.site === cur.site;
-            return (
-              <button key={s.site} onClick={() => pick(s.site)}
-                className={`fade text-left rounded-[14px] px-4 py-3.5 flex flex-col gap-3 transition-all duration-200 ${sel ? "bg-white shadow-soft" : "bg-soft hover:bg-[#ECEDEF]"}`} style={{ animationDelay: `${i * 50}ms` }}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[17px] font-semibold tracking-[-0.01em] truncate ${sel ? "text-ink" : "text-muted"}`}>{s.site}</span>
-                  <Chip tone={STATUS[s.status].tone} size="sm">{STATUS[s.status].label}</Chip>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div><p className="text-[10.5px] text-muted">{s.status === "calme" ? "Pic prévu" : "Arrêt prévu"}</p><p className={`text-[12px] tabular mt-0.5 ${sel ? "text-ink" : "text-muted"}`}>{dotDate(s.event.date)}</p></div>
-                  <div><p className="text-[10.5px] text-muted">Risque</p><p className={`text-[12px] tabular mt-0.5 ${sel ? "text-ink" : "text-muted"}`}>{pct(s.event.p_shutdown)}</p></div>
-                </div>
-              </button>
-            );
-          })}
-        </aside>
-
-        {/* carte 3D + panneau */}
-        <section className="relative rounded-[16px] bg-panel overflow-hidden min-h-[456px]">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_38%_50%,rgba(255,255,255,.8),rgba(255,255,255,0)_62%)]" />
-          <div className="absolute inset-0 right-[340px]">
-            <RiskMap sites={sites} selected={cur.site} client={client} onSelect={pick} mode={mode} zoom={zoom} tool={tool} resetKey={resetKey} river={river} />
-          </div>
-
-          <div className="absolute left-5 top-5 flex flex-col gap-3 pointer-events-none [&>*]:pointer-events-auto">
-            <div className="flex items-center gap-5">
-              <h2 className="text-[22px] font-semibold tracking-[-0.02em]">Carte des risques</h2>
-              <div className="no-print flex items-center gap-1.5">
-                <IconBtn icon="move" label="Déplacer la carte" active={tool === "pan"} onClick={() => setTool(tool === "pan" ? null : "pan")} />
-                <IconBtn icon="orbit" label="Faire pivoter (3D)" active={tool === "orbit"} onClick={() => { setMode("3d"); setTool(tool === "orbit" ? null : "orbit"); }} />
-                <IconBtn icon="zoomin" label="Zoomer" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} />
-                <IconBtn icon="zoomout" label="Dézoomer" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))} />
-                <IconBtn icon="save" label="Enregistrer la vue" onClick={() => notify(`Vue enregistrée · ${mode.toUpperCase()} · zoom ${Math.round(zoom * 100)} %`, "ok")} />
-                <IconBtn icon="frame" label="Recentrer" onClick={() => { setZoom(1); setResetKey((k) => k + 1); }} />
-                <IconBtn icon="printer" label="Imprimer" onClick={() => window.print()} />
-                <IconBtn icon="refresh" label="Réinitialiser la vue" onClick={() => { setZoom(1); setTool(null); setRiver("all"); setMode("3d"); setResetKey((k) => k + 1); }} />
-              </div>
-            </div>
-            <div className="w-[170px]">
-              <Select label="Fleuve" value={river} onChange={setRiver}
-                options={[{ value: "all", label: "Tous" }, ...Array.from(new Set(sites.map((s) => s.river))).map((r) => ({ value: r, label: r }))]} />
-            </div>
-          </div>
-
-          {/* vues + légende */}
-          <div className="no-print absolute left-5 bottom-5 flex flex-col gap-2">
-            <span className="text-[15px] font-semibold">Vues</span>
-            <div className="flex gap-1.5">
-              {(["3d", "2d"] as const).map((v) => (
-                <button key={v} onClick={() => { setMode(v); if (v === "2d" && tool === "orbit") setTool(null); }} aria-pressed={mode === v}
-                  className={`w-[78px] h-[62px] rounded-[10px] p-2 flex flex-col justify-between transition-all duration-200 ${mode === v ? "bg-white shadow-soft" : "bg-white/45 hover:bg-white/70"}`}>
-                  <svg viewBox="0 0 60 26" className={`w-full h-[26px] ${mode === v ? "text-ink2" : "text-faint"}`} aria-hidden="true">
-                    {v === "3d"
-                      ? <><path d="M6 20 30 26 54 20 30 12Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /><path d="M24 17v-9M33 20V5M41 17v-6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></>
-                      : <><path d="M14 4 34 2 46 8 44 20 30 24 16 20 12 12Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /><rect x="22" y="9" width="4" height="4" rx="1" fill="currentColor" /><rect x="33" y="13" width="4" height="4" rx="1" fill="currentColor" /></>}
-                  </svg>
-                  <span className={`text-[11px] text-left ${mode === v ? "text-ink" : "text-muted"}`}>{v === "3d" ? "Relief 3D" : "Plan 2D"}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="no-print absolute bottom-5 right-[356px] hidden xl:flex items-center gap-3 h-8 px-3 rounded-[8px] bg-white/70 backdrop-blur text-[11.5px] text-ink2">
-            {(["alerte", "incertain", "calme"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] border" style={{ background: TONE[k].fill, borderColor: TONE[k].edge }} />{STATUS[k].label}</span>)}
-            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] bg-violet" />Votre site</span>
-            {tool && <span className="text-muted border-l border-line2 pl-3">{tool === "pan" ? "Glissez pour déplacer" : "Glissez pour pivoter"}</span>}
-          </div>
-
-          {/* ---------- panneau superposé ---------- */}
-          <div className="absolute top-3 right-3 bottom-3 w-[328px] card shadow-pop flex flex-col overflow-hidden slidein">
+  const panelBody = (
+    <>
             <div className="px-5 pt-2">
               <UnderTabs<Gauge> value={gauge} onChange={setGauge} tabs={[{ value: "eau", label: "Eau" }, { value: "risque", label: "Risque" }, { value: "prix", label: "Prix" }, { value: "cout", label: "Coût" }]} />
             </div>
@@ -456,20 +322,10 @@ export default function Dashboard() {
                 </div>
               )}
             </div>
-          </div>
-
-          {/* message ouvert */}
-          {openMsg !== null && cur.actions[openMsg] && (
-            <MessageCard key={cur.site + openMsg} a={cur.actions[openMsg]} i={openMsg} addr={destAddr[cur.actions[openMsg].to]} site={cur.site}
-              text={drafts[`${cur.site}-${openMsg}`] ?? cur.actions[openMsg].text} sent={sentTitles.has(cur.actions[openMsg].title)} valid={isValid}
-              onText={(t) => setDrafts({ ...drafts, [`${cur.site}-${openMsg}`]: t })} onSend={() => send(openMsg)} onValidate={validate} onClose={() => setOpenMsg(null)} />
-          )}
-
-          {steps !== null && <div className="absolute inset-0 bg-white/30 backdrop-blur-[1px] pointer-events-none fade" />}
-        </section>
-
-        {/* impact */}
-        <aside className="hidden 2xl:flex card p-5 flex-col gap-4 min-h-0 overflow-y-auto">
+    </>
+  );
+  const impactBody = (wide: boolean) => (
+    <>
           <div className="flex items-center justify-between"><h3 className="text-[15px] font-semibold">Impact financier</h3><Chip tone={STATUS[cur.status].tone} size="sm">{cur.site}</Chip></div>
           <div>
             <p className="text-[12px] text-muted">Vous économisez</p>
@@ -484,16 +340,173 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-1.5 border-t border-line pt-4">
+          <div className={`grid grid-cols-3 gap-1.5 border-t border-line pt-4 ${wide ? "xl:border-t-0 xl:pt-0" : ""}`}>
             {[["Conso", `${client.mw} MW`], ["Fixe", `${client.covered_pct} %`], ["Exposé", `${exposed} MW`]].map(([k, v]) => (
               <div key={k} className="rounded-[10px] bg-soft px-2.5 py-2"><p className="text-[10.5px] text-muted">{k}</p><p className="text-[13px] font-semibold tabular">{v}</p></div>
             ))}
           </div>
-          <div className="border-t border-line pt-4 flex flex-col gap-2">
+          <div className={`border-t border-line pt-4 flex flex-col gap-2 ${wide ? "xl:border-t-0 xl:pt-0" : ""}`}>
             <div className="flex justify-between items-center"><span className="text-[12.5px] font-medium">{cur.river} · 10 jours</span><span className="text-[11px] text-muted">survol = détail</span></div>
             <ForecastChart s={cur} height={150} compact />
           </div>
+    </>
+  );
+
+  return (
+    <div className="min-h-screen pb-10">
+      {/* ===================== BARRE DE NAVIGATION ===================== */}
+      <header className="no-print h-[72px] px-5 flex items-center gap-1.5">
+        <button onClick={() => router.push("/")} className="mr-4" aria-label="Accueil Amont"><Logo /></button>
+        <Menu align="left" width={280} items={navMenus.flatMap((m) => m.items.map((it) => ({ ...it, hint: it.hint ?? m.label })))}
+          trigger={(o, t) => <button onClick={t} aria-label="Menu" aria-expanded={o} className="size-10 rounded-[10px] bg-white border border-line grid place-items-center hover:border-line2 mr-1"><Icon name="menu" /></button>} />
+        <nav className="hidden lg:flex items-center gap-1.5" aria-label="Navigation principale">
+          {navMenus.map((m) => <Menu key={m.label} items={m.items} trigger={(o, t) => <NavPill label={m.label} open={o} onClick={t} />} />)}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <Menu align="right" width={340}
+            header={<p className="px-2.5 pt-1.5 pb-2 text-[12px] text-muted">Notifications</p>}
+            items={[
+              ...sites.filter((s) => s.status !== "calme").map((s) => ({ label: `${s.site} · ${pct(s.event.p_shutdown)} · ${frDate(s.event.date)}`, icon: "thermo" as IconName, hint: STATUS[s.status].label, onClick: () => pick(s.site) })),
+              ...(!isValid && !calm ? [{ label: `Plan ${cur.site} à valider`, icon: "check" as IconName, onClick: () => goTab("plan") }] : []),
+              ...outbox.slice(0, 3).map((o) => ({ label: `${o.title} envoyé`, icon: "send" as IconName, hint: o.at, onClick: () => goTab("messages") })),
+            ]}
+            trigger={(o, t) => (
+              <button onClick={t} aria-label="Notifications" aria-expanded={o} className="relative size-10 rounded-full bg-white border border-line grid place-items-center hover:border-line2">
+                <Icon name="bell" />
+                {alertsCount > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red text-white text-[10px] font-semibold grid place-items-center border-2 border-app">{alertsCount}</span>}
+              </button>
+            )} />
+          <Menu align="right" width={240}
+            header={<div className="px-2.5 pt-1.5 pb-2.5 border-b border-line mb-1"><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px] text-muted">{client.name}</p></div>}
+            items={[{ label: "Profil du site", icon: "user", onClick: () => router.push("/onboarding") }, { label: "Se déconnecter", icon: "logout", onClick: logout, danger: true }]}
+            trigger={(o, t) => <button onClick={t} aria-label="Compte" aria-expanded={o} className="size-10 rounded-full bg-black text-white text-[13px] font-semibold grid place-items-center ring-2 ring-white">{initials(session.email)}</button>} />
+        </div>
+      </header>
+
+      {/* ===================== EN-TÊTE ===================== */}
+      <div className="px-5 pt-3 pb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <IconBtn icon="back" label="Retour à l'accueil" size={40} onClick={() => router.push("/")} className="no-print" />
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{client.name}</h1>
+        <div className="flex items-center gap-1.5">
+          <Chip tone="yellow" size="lg">{cur.river}</Chip><span className="text-muted">–</span>
+          <Chip tone="lime" size="lg">{cur.site}</Chip><span className="text-muted">–</span>
+          <Chip tone="violet" size="lg">{client.city}</Chip>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Select label="Centrale" value={cur.site} options={sites.map((s) => ({ value: s.site, label: s.site }))} onChange={pick} minWidth={180} />
+          <label className="h-10 pl-3.5 pr-2.5 rounded-[10px] bg-white border border-line hover:border-line2 inline-flex items-center gap-2 text-[12.5px]">
+            <span className="text-muted">Date</span>
+            <input type="date" value={date} min="2026-06-01" max="2026-09-20" onChange={(e) => { setDate(e.target.value); setValidated({}); }} className="outline-none text-ink tabular bg-transparent" />
+          </label>
+          <span className="h-10 px-3.5 rounded-[10px] bg-white border border-line hidden xl:inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Run ID</span><span className="tabular">{runId}</span></span>
+          <span className="h-10 px-3.5 rounded-[10px] bg-white border border-line hidden xl:inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Source</span><span className="flex items-center gap-1.5"><span className={`size-1.5 rounded-full ${isLive() ? "bg-[#4C9A2A]" : "bg-faint"}`} />{isLive() ? "Live" : "Simulation"}</span></span>
+          <span className="h-10 pl-3.5 pr-2 rounded-[10px] bg-white border border-line inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">Statut</span><Chip tone={STATUS[cur.status].tone}>{STATUS[cur.status].label}</Chip></span>
+          <IconBtn icon="refresh" label="Relancer l'analyse" size={40} onClick={analyse} spin={steps !== null} className="no-print" />
+          <Btn kind="black" onClick={validate} disabled={calm || isValid} className="no-print min-w-[92px]">{isValid ? <><Icon name="check" />Validé</> : "Valider"}</Btn>
+          <Btn kind="white" icon="printer" onClick={() => window.print()} className="no-print">Rapport</Btn>
+        </div>
+      </div>
+
+      {/* ===================== ZONE PRINCIPALE ===================== */}
+      <div className="px-5 grid grid-cols-1 md:grid-cols-[40px_200px_minmax(0,1fr)] 2xl:grid-cols-[40px_210px_minmax(0,1fr)_300px] gap-3 xl:h-[456px]">
+        {/* rail */}
+        <aside className="no-print hidden md:flex flex-col gap-2 pt-1">
+          {rail.map((r) => (
+            <IconBtn key={r.label} icon={r.icon} label={r.label} size={36} active={r.tab ? tab === r.tab : false} onClick={r.onClick ?? (() => goTab(r.tab!))} />
+          ))}
         </aside>
+
+        {/* cartes centrales */}
+        <aside className="flex md:flex-col gap-1.5 min-h-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto pb-1 md:pb-0">
+          {sites.map((s, i) => {
+            const sel = s.site === cur.site;
+            return (
+              <button key={s.site} onClick={() => pick(s.site)}
+                className={`fade shrink-0 min-w-[190px] md:min-w-0 text-left rounded-[14px] px-4 py-3.5 flex flex-col gap-3 transition-all duration-200 ${sel ? "bg-white shadow-soft" : "bg-soft hover:bg-[#ECEDEF]"}`} style={{ animationDelay: `${i * 50}ms` }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[17px] font-semibold tracking-[-0.01em] truncate ${sel ? "text-ink" : "text-muted"}`}>{s.site}</span>
+                  <Chip tone={STATUS[s.status].tone} size="sm">{STATUS[s.status].label}</Chip>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><p className="text-[10.5px] text-muted">{s.status === "calme" ? "Pic prévu" : "Arrêt prévu"}</p><p className={`text-[12px] tabular mt-0.5 ${sel ? "text-ink" : "text-muted"}`}>{dotDate(s.event.date)}</p></div>
+                  <div><p className="text-[10.5px] text-muted">Risque</p><p className={`text-[12px] tabular mt-0.5 ${sel ? "text-ink" : "text-muted"}`}>{pct(s.event.p_shutdown)}</p></div>
+                </div>
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* carte 3D + panneau */}
+        <section className="relative rounded-[16px] bg-panel overflow-hidden min-h-[456px] max-md:flex max-md:flex-col">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_38%_50%,rgba(255,255,255,.8),rgba(255,255,255,0)_62%)]" />
+          <div className="max-md:relative max-md:order-2 max-md:h-[340px] md:absolute md:inset-0 xl:right-[340px]">
+            <RiskMap sites={sites} selected={cur.site} client={client} onSelect={pick} mode={mode} zoom={zoom} tool={tool} resetKey={resetKey} river={river} />
+          </div>
+
+          <div className="max-md:relative max-md:order-1 max-md:p-4 md:absolute md:left-5 md:top-5 md:right-5 xl:right-[356px] flex flex-col gap-3 pointer-events-none [&>*]:pointer-events-auto z-10">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 self-start">
+              <h2 className="text-[22px] font-semibold tracking-[-0.02em] whitespace-nowrap">Carte des risques</h2>
+              <div className="no-print flex flex-wrap items-center gap-1.5">
+                <IconBtn icon="move" label="Déplacer la carte" active={tool === "pan"} onClick={() => setTool(tool === "pan" ? null : "pan")} />
+                <IconBtn icon="orbit" label="Faire pivoter (3D)" active={tool === "orbit"} onClick={() => { setMode("3d"); setTool(tool === "orbit" ? null : "orbit"); }} />
+                <IconBtn icon="zoomin" label="Zoomer" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)))} />
+                <IconBtn icon="zoomout" label="Dézoomer" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))} />
+                <IconBtn icon="save" label="Enregistrer la vue" onClick={() => notify(`Vue enregistrée · ${mode.toUpperCase()} · zoom ${Math.round(zoom * 100)} %`, "ok")} />
+                <IconBtn icon="frame" label="Recentrer" onClick={() => { setZoom(1); setResetKey((k) => k + 1); }} />
+                <IconBtn icon="printer" label="Imprimer" onClick={() => window.print()} />
+                <IconBtn icon="refresh" label="Réinitialiser la vue" onClick={() => { setZoom(1); setTool(null); setRiver("all"); setMode("3d"); setResetKey((k) => k + 1); }} />
+              </div>
+            </div>
+            <div className="w-[170px]">
+              <Select label="Fleuve" value={river} onChange={setRiver}
+                options={[{ value: "all", label: "Tous" }, ...Array.from(new Set(sites.map((s) => s.river))).map((r) => ({ value: r, label: r }))]} />
+            </div>
+          </div>
+
+          {/* vues + légende */}
+          <div className="no-print max-md:relative max-md:order-3 max-md:p-4 max-md:pt-0 md:absolute md:left-5 md:bottom-5 flex flex-col gap-2 z-10">
+            <span className="text-[15px] font-semibold">Vues</span>
+            <div className="flex gap-1.5">
+              {(["3d", "2d"] as const).map((v) => (
+                <button key={v} onClick={() => { setMode(v); if (v === "2d" && tool === "orbit") setTool(null); }} aria-pressed={mode === v}
+                  className={`w-[78px] h-[62px] rounded-[10px] p-2 flex flex-col justify-between transition-all duration-200 ${mode === v ? "bg-white shadow-soft" : "bg-white/45 hover:bg-white/70"}`}>
+                  <svg viewBox="0 0 60 26" className={`w-full h-[26px] ${mode === v ? "text-ink2" : "text-faint"}`} aria-hidden="true">
+                    {v === "3d"
+                      ? <><path d="M6 20 30 26 54 20 30 12Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /><path d="M24 17v-9M33 20V5M41 17v-6" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></>
+                      : <><path d="M14 4 34 2 46 8 44 20 30 24 16 20 12 12Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /><rect x="22" y="9" width="4" height="4" rx="1" fill="currentColor" /><rect x="33" y="13" width="4" height="4" rx="1" fill="currentColor" /></>}
+                  </svg>
+                  <span className={`text-[11px] text-left ${mode === v ? "text-ink" : "text-muted"}`}>{v === "3d" ? "Relief 3D" : "Plan 2D"}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="no-print absolute bottom-5 right-5 xl:right-[356px] hidden md:flex items-center gap-3 h-8 px-3 rounded-[8px] bg-white/70 backdrop-blur text-[11.5px] text-ink2">
+            {(["alerte", "incertain", "calme"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] border" style={{ background: TONE[k].fill, borderColor: TONE[k].edge }} />{STATUS[k].label}</span>)}
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] bg-violet" />Votre site</span>
+            {tool && <span className="text-muted border-l border-line2 pl-3">{tool === "pan" ? "Glissez pour déplacer" : "Glissez pour pivoter"}</span>}
+          </div>
+
+          {/* ---------- panneau superposé ---------- */}
+          <div className="hidden xl:flex absolute top-3 right-3 bottom-3 w-[328px] card shadow-pop flex-col overflow-hidden slidein">{panelBody}</div>
+
+          {/* message ouvert */}
+          {openMsg !== null && cur.actions[openMsg] && (
+            <MessageCard key={cur.site + openMsg} a={cur.actions[openMsg]} i={openMsg} addr={destAddr[cur.actions[openMsg].to]} site={cur.site}
+              text={drafts[`${cur.site}-${openMsg}`] ?? cur.actions[openMsg].text} sent={sentTitles.has(cur.actions[openMsg].title)} valid={isValid}
+              onText={(t) => setDrafts({ ...drafts, [`${cur.site}-${openMsg}`]: t })} onSend={() => send(openMsg)} onValidate={validate} onClose={() => setOpenMsg(null)} />
+          )}
+
+          {steps !== null && <div className="absolute inset-0 bg-white/30 backdrop-blur-[1px] pointer-events-none fade" />}
+        </section>
+
+        {/* impact */}
+        <aside className="hidden 2xl:flex card p-5 flex-col gap-4 min-h-0 overflow-y-auto">{impactBody(false)}</aside>
+      </div>
+
+      {/* ----- sous la carte (écrans < 1536 px) ----- */}
+      <div className="2xl:hidden px-5 md:pl-[72px] mt-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-3">
+        <div className="xl:hidden card flex flex-col overflow-hidden min-h-[420px]">{panelBody}</div>
+        <div className="card p-5 flex flex-col gap-4 xl:grid xl:grid-cols-[1fr_1fr_1fr_1.5fr] xl:gap-8 xl:items-start">{impactBody(true)}</div>
       </div>
 
       {/* ===================== DONNÉES ===================== */}
@@ -560,8 +573,8 @@ export default function Dashboard() {
 
 /* ===================== composants locaux ===================== */
 const ProbaBar = ({ p }: { p: number }) => (
-  <span className="flex items-center gap-2.5 min-w-[130px]">
-    <span className="w-16 h-1.5 rounded-full bg-soft overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${p * 100}%`, background: p >= 0.6 ? "#E19A3C" : p >= 0.4 ? "#E9C92F" : "#8FC7E6" }} /></span>
+  <span className="flex items-center gap-2 min-w-0 pr-3">
+    <span className="w-10 xl:w-16 h-1.5 shrink-0 rounded-full bg-soft overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${p * 100}%`, background: p >= 0.6 ? "#E19A3C" : p >= 0.4 ? "#E9C92F" : "#8FC7E6" }} /></span>
     <span className="tabular">{pct(p)}</span>
   </span>
 );
@@ -601,7 +614,7 @@ function DataTable({ cols, rows, empty, loading, onRow, rowMenu }: {
               <div key={String(r.id ?? i)} onClick={onRow ? () => onRow(r) : undefined}
                 className={`fade grid items-center h-12 px-3 text-[12.5px] border-b border-line last:border-b-0 rounded-[10px] transition-colors hover:bg-soft ${onRow ? "cursor-pointer" : ""}`}
                 style={{ gridTemplateColumns: grid, animationDelay: `${Math.min(i, 12) * 18}ms` }}>
-                {cols.map((c) => <div key={c.k} className={`min-w-0 truncate ${c.num ? "tabular" : ""}`}>{c.r ? c.r(r) : String(c.v(r))}</div>)}
+                {cols.map((c) => <div key={c.k} className={`min-w-0 truncate pr-2 ${c.num ? "tabular" : ""}`}>{c.r ? c.r(r) : String(c.v(r))}</div>)}
                 {rowMenu && (
                   <div onClick={(e) => e.stopPropagation()}>
                     <Menu align="right" width={210} items={rowMenu(r)}
@@ -624,7 +637,7 @@ function MessageCard({ a, i, addr, site, text, sent, valid, onText, onSend, onVa
   const [edit, setEdit] = useState(false);
   const ref = useOutside<HTMLDivElement>(true, onClose);
   return (
-    <div ref={ref} className="pop absolute top-3 right-[344px] w-[380px] max-w-[calc(100%-360px)] card shadow-pop p-5 flex flex-col gap-4 z-20" role="dialog" aria-label={`Message : ${a.title}`}>
+    <div ref={ref} className="pop absolute top-3 right-3 xl:right-[344px] w-[380px] max-w-[calc(100%-24px)] xl:max-w-[calc(100%-360px)] card shadow-pop p-5 flex flex-col gap-4 z-20" role="dialog" aria-label={`Message : ${a.title}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1"><span className="text-[11.5px] text-muted tabular">0{i + 1} · {site}</span><span className="text-[17px] font-semibold tracking-[-0.01em]">{a.title}</span></div>
         <button onClick={onClose} aria-label="Fermer" className="size-8 rounded-full border border-line grid place-items-center hover:border-line2"><Icon name="x" size={14} /></button>
