@@ -274,22 +274,31 @@ export default function Dashboard() {
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
-                {/* prix jour par jour */}
-                <Section title="Prix prévu, jour par jour" delay={240} right={nDays <= 7 ? undefined :
-                  <div className="inline-flex p-1 rounded-[10px]" style={{ background: C.soft }} role="tablist">
-                    {([7, 10] as const).map((v) => <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)} className={`h-8 px-3.5 rounded-[7px] text-[13.5px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : ""}`} style={{ color: range === v ? C.ink : C.ink2 }}>{v} jours</button>)}
+                {/* prix jour par jour : une ligne, rien de plus */}
+                <section className="rise mt-12" style={{ animationDelay: "240ms" }}>
+                  <div className="flex items-baseline justify-between gap-3 mb-3">
+                    <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Prix des {nDays} prochains jours</h2>
+                    <span className="text-[12.5px]" style={{ color: C.muted }}>€/MWh · votre contrat {client.contract_price} €</span>
                   </div>
-                }>
-                  <PriceGlass days={priceDays.slice(0, Math.min(range, nDays))} sel={day} onSel={setSel} contract={client.contract_price}
-                    headline={calm ? ["Prix stables", "sur les prochains jours"] : firstExp && lastExp && firstExp.i !== lastExp.i
-                      ? ["Prix élevés", `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}`] : ["Prix élevé", frDateLong(peak.date)]} />
-                  <p className="text-[13.5px] mt-3" style={{ color: C.ink2 }}>
-                    <b>{shortDay(pd.date)} {dm(pd.date)}</b> · environ {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
+                  <div className="overflow-x-auto">
+                    <div className="grid min-w-[560px] border-y" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))`, borderColor: C.line }}>
+                      {priceDays.map((d, i) => {
+                        const hot = d.lvl === 2, on = i === day;
+                        return (
+                          <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
+                            className="py-4 flex flex-col items-center gap-1.5 transition-colors hover:bg-[#FAF9F6]" style={{ background: on ? C.soft : undefined }}>
+                            <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {new Date(d.date + "T12:00:00").getDate()}</span>
+                            <span className="text-[17px] tabular" style={{ color: hot ? C.heat : C.ink, fontWeight: hot || on ? 600 : 500 }}>{d.price}</span>
+                            <span className="h-[3px] w-6 rounded-[2px]" style={{ background: hot ? C.heat : d.lvl === 1 ? "#CFCBC2" : "transparent" }} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="text-[13px] mt-3" style={{ color: C.ink2 }}>
+                    <b>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </p>
-                  {sites.length > 1 && (
-                    <p className="text-[13px] mt-1.5" style={{ color: C.muted }}>Autres centrales : {sites.slice(1).map((x) => `${x.site.replace("-sur-Seine", "")} ${Math.round(x.event.p_shutdown * 100)} %`).join(" · ")}</p>
-                  )}
-                </Section>
+                </section>
               </>
             )}
 
@@ -517,65 +526,6 @@ function Stat({ label, value, sub, accent = false }: { label: string; value: str
       </span>
       <span className="text-[28px] font-semibold tracking-[-0.03em] tabular leading-none">{value}</span>
       <span className="text-[13px]" style={{ color: C.muted }}>{sub}</span>
-    </div>
-  );
-}
-
-/* Widget « verre dépoli » : phrase, prix du jour, bande floutée froid → chaud, coupure au jour choisi. */
-function PriceGlass({ days, sel, onSel, contract, headline }: {
-  days: { date: string; price: number; lvl: number }[]; sel: number; onSel: (i: number) => void; contract: number; headline: [string, string];
-}) {
-  const n = days.length;
-  const t = (p: number) => Math.min(1, Math.max(0, (p - contract) / (contract * 0.9)));
-  const mix = (a: number[], b: number[], k: number) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
-  const col = (p: number) => {
-    const k = t(p), cold = [222, 240, 246], warm = [238, 132, 92], hot = [255, 241, 160];
-    const c = k < 0.55 ? mix(cold, warm, k / 0.55) : mix(warm, hot, (k - 0.55) / 0.45);
-    return `rgb(${c.join(",")})`;
-  };
-  const x = (i: number) => ((i + 0.5) / n) * 100;
-  const seg = (from: number, to: number) => {
-    const stops = days.slice(from, to).map((d, j) => `${col(d.price)} ${((j + 0.5) / (to - from)) * 100}%`).join(", ");
-    return `linear-gradient(90deg, ${stops})`;
-  };
-  return (
-    <div className="relative rounded-[22px] overflow-hidden select-none">
-      <img src="/login.jpg" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110" style={{ filter: "blur(18px) saturate(.8)" }} />
-      <div className="absolute inset-0" style={{ background: "rgba(150,160,158,.55)" }} />
-      <div className="relative px-5 md:px-7 pt-5 pb-4 text-white overflow-x-auto">
-        <p className="text-[17px] md:text-[20px] font-medium leading-[1.2] tracking-[-0.01em]">
-          {headline[0]} <span className="inline-block size-[15px] md:size-[17px] rounded-full align-[-2px] mx-0.5" style={{ background: "rgba(235,246,248,.9)" }} /> {headline[1]}
-        </p>
-        <div className="min-w-[620px]">
-          <div className="h-px bg-white/35 mt-4" />
-          <div className="relative grid mt-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-            {days.map((d, i) => (
-              <button key={d.date} onClick={() => onSel(i)} className="h-7 flex items-end justify-center tabular transition-all"
-                style={{ fontSize: i === sel ? 20 : 13, fontWeight: i === sel ? 500 : 400, opacity: i === sel ? 1 : 0.72 }}>
-                {d.price}<span style={{ fontSize: i === sel ? 12 : 10, marginLeft: 2 }}>€</span>
-              </button>
-            ))}
-          </div>
-          <div className="relative h-[70px]">
-            {sel > 0 && <div className="absolute top-1/2 -translate-y-1/2 h-[36px] rounded-full transition-all duration-500" style={{ left: 0, width: `calc(${x(sel)}% - 10px)`, background: seg(0, sel), filter: "blur(7px)" }} />}
-            <div className="absolute top-1/2 -translate-y-1/2 h-[36px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% + 10px)`, right: 0, background: seg(sel, n), filter: "blur(7px)" }} />
-            <div className="absolute top-1/2 -translate-y-1/2 size-[28px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% - 14px)`, background: `radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 70%)`, filter: "blur(4px)" }} />
-            <div className="absolute top-2 bottom-2 w-px bg-white/55 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
-            <div className="absolute top-1/2 h-px w-7 -translate-x-1/2 bg-white/45 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
-            <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-              {days.map((d, i) => <button key={d.date} onClick={() => onSel(i)} aria-label={`${d.date} · ${d.price} €/MWh`} className="h-full" />)}
-            </div>
-          </div>
-          <div className="h-px bg-white/35" />
-          <div className="grid mt-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-            {days.map((d, i) => (
-              <button key={d.date} onClick={() => onSel(i)} className="text-center text-[12.5px] transition-opacity" style={{ opacity: i === sel ? 1 : 0.72, fontWeight: i === sel ? 500 : 400 }}>
-                {shortDay(d.date)} {new Date(d.date + "T12:00:00").getDate()}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
