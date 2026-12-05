@@ -56,7 +56,8 @@ def _write_csv(name, rows, fields):
     return path
 
 
-def load(plant, refresh=False, log=print):
+def load(plant, refresh=False, db=True):
+    """db=False : fichiers seulement (data/derived), choix explicite. Renvoie clickhouse_loaded."""
     p = read_plants()[plant]
     station = p["station_code"]
     out = {"plant": plant}
@@ -95,7 +96,10 @@ def load(plant, refresh=False, log=print):
     out["summer_days"] = summer_counts(river)
     out["lead_days"] = lead_counts(weather)
 
-    if ch.available():
+    out["clickhouse_loaded"] = False
+    if not db:
+        out["clickhouse"] = "non demandé (--files-only) : données seulement dans data/derived/"
+    elif ch.available():
         ch.insert_rows("amont.plants", [dict(p, threshold_reg_c=_num(p["threshold_reg_c"]),
                                               threshold_proxy_c=_num(p["threshold_proxy_c"]),
                                               lat=float(p["lat"]), lon=float(p["lon"]))])
@@ -104,6 +108,7 @@ def load(plant, refresh=False, log=print):
         ch.insert_rows("amont.weather_forecast", _clean(weather))
         ch.insert_rows("amont.provenance", prov)
         out["clickhouse"] = "chargé"
+        out["clickhouse_loaded"] = True
     else:
         out["clickhouse"] = "non joignable : données seulement dans data/derived/"
     return out

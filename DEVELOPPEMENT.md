@@ -26,7 +26,8 @@ dans le monde réel sans humain** (table `approvals` écrite seulement par `amon
 ## Commandes
 
 ```
-AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech      # données figées dans data/raw
+AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech      # exige ClickHouse (sinon code 4)
+AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech --files-only   # data/derived seulement
 AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont forecast --plant golfech --as-of 2023-08-20 --model 28M
 /opt/anaconda3/bin/python3 -m pytest -q
 ```

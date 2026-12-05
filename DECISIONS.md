@@ -78,3 +78,23 @@ Argos (deux sources par ligne). L'usine ne collecte pas ce texte.
 L'API refuse `page × size > 20 000`. Plutôt que de paginer au-delà, le chargeur découpe la période en fenêtres de
 dates (≤ 6 mois, donc ≤ 4 400 mesures horaires) et demande la page 1 de chaque fenêtre avec `size = 20 000`. Le
 test vérifie que toute requête respecte la limite.
+
+## 2026-12-05 14:20 — Corrections après le testeur (J1)
+
+- **Poids Timestral épinglés** : `mistralai/Timestral-28M` au commit `49b26409ac87b5935539a5d8ffe7f397b720db47`
+  (lu sur https://huggingface.co/api/models/mistralai/Timestral-28M, `lastModified` 2026-10-19). La variable
+  `AMONT_TIMESTRAL_28M_REVISION` n'accepte qu'un commit complet ; « main » est refusé (code 3).
+- **`amont load` exige ClickHouse** et rend le code 4 s'il n'a pas chargé les tables ; `--files-only` est le choix
+  explicite « fichiers seulement » (code 0).
+- **`amont forecast` vérifie ClickHouse avant Timestral** : pas de calcul payé pour une prévision non stockée.
+- **Moyennes en `math.fsum`** : les CSV dérivés suivis par git ne dépendent plus de la version de Python (`sum()` a
+  changé en 3.12). Le recalcul en 3.13 n'a changé aucun octet des CSV ; en 3.9 non plus désormais.
+- **Saisies invalides** (centrale inconnue, date hors AAAA-MM-JJ) et ClickHouse absent : message clair, sans traceback.
+- **pyproject** : extra `agents` retiré (décision du noyau de 14:15 : Mistral et Langfuse en HTTP `urllib`).
+
+Restent bloqués, hors de portée de l'usine (accord humain requis) :
+- `timestral` : `vet-repo` DO_NOT_INSTALL ; il faut que Bruno relise et lance
+  `vet-approve mistralai/timestral a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff "<justification>"`.
+- ClickHouse : aucune instance joignable (pas de `CLICKHOUSE_HOST`, pas d'accès Docker sur `vps-ts`). Il faut soit
+  les identifiants du cluster du hackathon, soit l'ajout de l'utilisateur au groupe `docker` sur `vps-ts`, soit une
+  image/binaire ClickHouse approuvé par `vet-repo` + Bruno.

@@ -7,17 +7,33 @@ puis INSERT (run_kind = 'python'), déclaré comme tel. Sans timestral installé
 import hashlib
 import math
 import os
+import re
 import uuid
 from datetime import timedelta
 
 from amont.quantiles import LEVELS
 
 NAN = float("nan")
-MODELS = {"28M": ("mistralai/Timestral-28M", os.environ.get("AMONT_TIMESTRAL_28M_REVISION", "main"))}
 
 
 class ForecastUnavailable(RuntimeError):
     pass
+
+
+# Poids épinglés à un commit Hugging Face (jamais une branche). 28M : commit du 2026-10-19, lu sur
+# https://huggingface.co/api/models/mistralai/Timestral-28M (champ « sha ») le 2026-12-05.
+PINNED_REVISIONS = {"28M": "49b26409ac87b5935539a5d8ffe7f397b720db47"}
+MODELS = {"28M": "mistralai/Timestral-28M"}  # taille → dépôt Hugging Face
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+def model_revision(size):
+    """Commit des poids : AMONT_TIMESTRAL_<size>_REVISION s'il est défini (40 hex obligatoires), sinon l'épinglé."""
+    env = "AMONT_TIMESTRAL_%s_REVISION" % size
+    rev = os.environ.get(env, PINNED_REVISIONS[size])
+    if not _SHA.match(rev):
+        raise ForecastUnavailable("%s doit être un commit complet (40 hex), pas « %s » : jamais une branche" % (env, rev))
+    return rev
 
 
 def build_context(daily, issue_date, length=365):
@@ -46,7 +62,7 @@ def _load_forecaster(size):
         raise ForecastUnavailable(
             "timestral n'est pas installé : vet-repo a rendu DO_NOT_INSTALL, en attente de l'accord de Bruno "
             "(voir DECISIONS.md)") from exc
-    repo, rev = MODELS[size]
+    repo, rev = MODELS[size], model_revision(size)
     return TimestralForecaster.from_pretrained(repo, revision=rev)
 
 
@@ -72,7 +88,7 @@ def forecast_rows(quantiles_by_h, plant, issue_date, model_size, model_revision,
             raise ValueError("quantiles NaN à l'échéance %d" % h)
         rows.append({
             "run_id": run_id, "run_kind": run_kind, "plant": plant, "method": "timestral",
-            "model_name": MODELS.get(model_size, (model_size,))[0], "model_size": model_size,
+            "model_name": MODELS.get(model_size, model_size), "model_size": model_size,
             "model_revision": model_revision, "issue_date": issue_date.isoformat(),
             "target_date": (issue_date + timedelta(days=h)).isoformat(), "horizon": h,
             "quantile_levels": LEVELS, "quantile_values": qv, "context_days": context_days,

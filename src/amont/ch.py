@@ -10,6 +10,10 @@ import urllib.request
 from urllib.parse import urlencode
 
 
+class Unavailable(RuntimeError):
+    """ClickHouse non configuré ou non joignable."""
+
+
 def _host():
     return os.environ.get("CLICKHOUSE_HOST", "").rstrip("/")
 
@@ -28,7 +32,7 @@ def available(timeout=3):
 def _request(sql, data=None, params=None):
     host = _host()
     if not host:
-        raise RuntimeError("ClickHouse indisponible : CLICKHOUSE_HOST n'est pas défini")
+        raise Unavailable("ClickHouse indisponible : CLICKHOUSE_HOST n'est pas défini (voir README, tunnel vers vps-ts)")
     q = dict(params or {})
     if data is None:
         body = sql.encode("utf-8")
@@ -44,6 +48,8 @@ def _request(sql, data=None, params=None):
             return resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise RuntimeError("ClickHouse : %s" % exc.read().decode("utf-8", "replace")[:500])
+    except (urllib.error.URLError, OSError) as exc:
+        raise Unavailable("ClickHouse non joignable (%s) : %s" % (host, getattr(exc, "reason", exc)))
 
 
 def query(sql):

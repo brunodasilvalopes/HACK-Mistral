@@ -4,6 +4,7 @@ API : https://hubeau.eaufrance.fr/api/v1/temperature/chronique — Licence Ouver
 L'API refuse page × size > 20 000 : on découpe en fenêtres de dates et on ne demande que la page 1.
 """
 
+import math
 from collections import OrderedDict
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -62,7 +63,8 @@ def fetch(station, start, end):
 
 
 def daily_from_hourly(records):
-    """Moyenne journalière ; une mesure par (jour, heure) ; les valeurs nulles sont ignorées."""
+    """Moyenne journalière ; une mesure par (jour, heure) ; les valeurs nulles sont ignorées.
+    math.fsum (arrondi exact) : même résultat sur tout Python ≥ 3.9, alors que sum() a changé en 3.12."""
     seen = OrderedDict()
     for r in records:
         v = r.get("resultat")
@@ -77,6 +79,6 @@ def daily_from_hourly(records):
     rows = []
     for d in sorted(by_day):
         vals = by_day[d]
-        rows.append({"day": date.fromisoformat(d), "temp_mean_c": sum(vals) / len(vals),
+        rows.append({"day": date.fromisoformat(d), "temp_mean_c": math.fsum(vals) / len(vals),
                      "temp_min_c": min(vals), "temp_max_c": max(vals), "n_obs": len(vals)})
     return rows

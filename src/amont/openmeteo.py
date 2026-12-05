@@ -50,7 +50,7 @@ def daily_from_previous_runs(payload):
         for d in sorted(by_day):
             vs = by_day[d]
             rows.append({"valid_day": date.fromisoformat(d), "lead_days": n,
-                         "temp_mean_c": (sum(vs) / len(vs)) if vs else NAN,
+                         "temp_mean_c": (math.fsum(vs) / len(vs)) if vs else NAN,
                          "temp_max_c": max(vs) if vs else NAN, "n_hours": len(vs)})
     return rows
 
