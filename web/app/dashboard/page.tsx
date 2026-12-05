@@ -160,7 +160,7 @@ export default function Dashboard() {
     { items: [{ v: "price", label: "Prix de l'énergie", icon: "bolt" }] },
     { group: "Décisions", items: [{ v: "plan", label: "Plan d'action", icon: "send", badge: pending }, { v: "history", label: "Historique", icon: "history" }] },
     { group: "Back-end", items: [{ v: "agents", label: "Agents en direct", icon: "layers" }, { v: "proof", label: "Preuves", icon: "chart" }] },
-    { group: "Compte", items: [{ label: "Mon site", icon: "building", go: () => router.push("/onboarding") }] },
+    { group: "Compte", items: [{ label: "Mon site", icon: "building", go: () => router.push("/onboarding") }, { label: "Se déconnecter", icon: "logout", go: () => { signOut(); router.push("/"); } }] },
   ];
   const TITLES: Record<View, string> = { price: "Prix de l'énergie", agents: "Agents en direct", plan: "Plan d'action", proof: "Preuves", history: "Historique" };
   const trace = top.langfuse_url ? <a href={top.langfuse_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline" style={{ color: C.brand }}>Trace Langfuse ↗</a> : <span>trace Langfuse no-op (clés absentes)</span>;

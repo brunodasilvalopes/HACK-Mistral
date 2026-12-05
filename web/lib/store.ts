@@ -15,7 +15,8 @@ export const loadClient = () => { const c = read<Client>(K_CLIENT); return c ? {
 export const saveClient = (c: Client) => localStorage.setItem(K_CLIENT, JSON.stringify(c));
 export const loadSession = () => read<Session>(K_SESSION);
 export const saveSession = (s: Session) => localStorage.setItem(K_SESSION, JSON.stringify(s));
-export const signOut = () => localStorage.removeItem(K_SESSION);
+// Démo : se déconnecter efface aussi le profil du site, pour pouvoir recréer un compte de zéro.
+export const signOut = () => { localStorage.removeItem(K_SESSION); localStorage.removeItem(K_CLIENT); };
 
 export const initials = (s: string) =>
   s.split(/[@.\s_-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "A";
