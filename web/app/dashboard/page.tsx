@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, LogoMark, Menu, type IconName } from "@/components/kit";
-import WirePlant from "@/components/WirePlant";
 import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
 import { deg, eur, frDate, frDateLong, now, pct } from "@/lib/format";
@@ -239,7 +238,7 @@ export default function Dashboard() {
               <>
                 {/* la centrale qui flotte, et son bloc d'informations */}
                 <section className="rise grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-6 lg:gap-10 items-center" style={{ animationDelay: "40ms" }}>
-                  <div className="order-2 lg:order-1 max-w-[520px] mx-auto w-full"><WirePlant alert={!calm} /></div>
+                  <div className="order-2 lg:order-1 max-w-[560px] mx-auto w-full"><img src="/plant-blueprint.jpg" alt={`Plan de la centrale de ${top.site}`} className="w-full h-auto mix-blend-multiply select-none" draggable={false} /></div>
                   <div className="order-1 lg:order-2 flex flex-col gap-5">
                     <div>
                       <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
