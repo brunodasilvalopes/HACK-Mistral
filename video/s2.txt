@@ -1,0 +1,1 @@
+Les températures du fleuve et la météo prévue sont chargées dans ClickHouse. Timestral prévoit la température à dix jours, avec vingt et un quantiles. Le risque de dépasser le seuil est calculé en SQL. Cinq agents Mistral Large 4 organisent, vérifient et rédigent, et tout est tracé dans Langfuse.

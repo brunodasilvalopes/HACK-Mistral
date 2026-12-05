@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Amont motion</title>
+<style>
+:root{--bg:#070707;--ink:#f4f4f0;--mute:#8d8d86;--y:#f5c400;--y2:#ffde59;--hot:#ff6b2c;--line:#262624}
+*{box-sizing:border-box;margin:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif}
+.grain{position:absolute;inset:0;background:radial-gradient(circle at 20% 10%,rgba(245,196,0,.07),transparent 45%),radial-gradient(circle at 85% 90%,rgba(245,196,0,.05),transparent 40%);pointer-events:none}
+.scene{position:absolute;inset:0;padding:70px 90px;opacity:0;transform:translateY(24px) scale(.985);transition:opacity .7s ease,transform .9s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.scene.on{opacity:1;transform:none}
+.scene.off{opacity:0;transform:translateY(-24px) scale(1.01)}
+.kick{font-size:15px;letter-spacing:.32em;text-transform:uppercase;color:var(--y);font-weight:600}
+h1{font-size:150px;font-weight:800;letter-spacing:-.05em;line-height:.9}
+h2{font-size:58px;font-weight:750;letter-spacing:-.03em;line-height:1.05}
+.big{font-size:26px;color:var(--mute);line-height:1.4;max-width:900px}
+.y{color:var(--y)} .hot{color:var(--hot)}
+.rise>*{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.on .rise>*{opacity:1;transform:none}
+.on .rise>*:nth-child(2){transition-delay:.25s}.on .rise>*:nth-child(3){transition-delay:.5s}.on .rise>*:nth-child(4){transition-delay:.75s}.on .rise>*:nth-child(5){transition-delay:1s}
+/* S1 */
+#s1{display:flex;flex-direction:column;justify-content:center;gap:26px}
+.logo{display:flex;align-items:center;gap:26px}
+.drop{width:96px;height:96px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--y);box-shadow:0 0 60px rgba(245,196,0,.35)}
+.river{position:absolute;left:0;right:0;bottom:90px;height:120px}
+.river path{fill:none;stroke:var(--y);stroke-width:2;stroke-dasharray:2000;stroke-dashoffset:2000;opacity:.55}
+.on .river path{animation:draw 4s ease forwards}
+.on .river path:nth-child(2){animation-delay:.4s;opacity:.25}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* S2 */
+#s2{display:grid;grid-template-columns:1.1fr .9fr;gap:60px;align-items:center}
+.thermo{justify-self:center;text-align:center}
+.temp{font-size:170px;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums;line-height:1}
+.bar{width:420px;height:14px;border-radius:7px;background:var(--line);margin:22px auto 10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--y),var(--hot));transition:width 3.2s cubic-bezier(.3,.7,.2,1)}
+.on .bar i{width:100%}
+.limit{font-size:18px;color:var(--mute);letter-spacing:.1em;text-transform:uppercase}
+.facts{display:flex;flex-direction:column;gap:18px}
+.fact{border-left:3px solid var(--y);padding:6px 0 6px 20px;font-size:24px;line-height:1.35}
+.fact b{display:block;font-size:34px;font-weight:750}
+/* S3 pipeline */
+#s3{display:flex;flex-direction:column;gap:46px;justify-content:center}
+.pipe{display:flex;align-items:center;justify-content:space-between;position:relative}
+.node{width:168px;height:118px;border:1.5px solid var(--line);border-radius:14px;background:#0e0e0d;display:flex;flex-direction:column;justify-content:center;padding:14px;gap:6px;opacity:0;transform:scale(.85);transition:all .55s cubic-bezier(.2,.9,.2,1.2);position:relative;z-index:2}
+.node b{font-size:20px} .node span{font-size:14px;color:var(--mute);line-height:1.3}
+.node.lit{opacity:1;transform:none;border-color:var(--y);box-shadow:0 0 0 1px rgba(245,196,0,.2),0 12px 40px rgba(245,196,0,.12)}
+.node.h{background:var(--y);color:#111}.node.h span{color:#3a3300}
+.wire{position:absolute;left:84px;right:84px;top:50%;height:2px;background:var(--line);z-index:1}
+.wire i{display:block;height:100%;width:0;background:var(--y);transition:width 5.2s linear}
+.on .wire i{width:100%}
+.pulse{position:absolute;top:-5px;width:12px;height:12px;border-radius:50%;background:var(--y2);box-shadow:0 0 18px var(--y);left:0;opacity:0}
+.on .pulse{animation:run 2.4s linear 5.6s infinite}
+@keyframes run{0%{left:0;opacity:0}8%{opacity:1}92%{opacity:1}100%{left:100%;opacity:0}}
+.lf{align-self:center;border:1.5px dashed #444;border-radius:999px;padding:10px 26px;font-size:18px;color:var(--mute);opacity:0;transition:opacity .8s ease 5.4s}
+.on .lf{opacity:1}
+/* S4 backtest */
+#s4{display:grid;grid-template-columns:.85fr 1.15fr;gap:50px;align-items:center}
+.gain{font-size:180px;font-weight:800;letter-spacing:-.06em;color:var(--y);line-height:.95;font-variant-numeric:tabular-nums}
+.chart{display:flex;align-items:flex-end;gap:34px;height:380px;border-bottom:1.5px solid #333;padding:0 10px}
+.grp{flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;height:100%;justify-content:flex-end}
+.bars{display:flex;gap:8px;align-items:flex-end;height:100%}
+.b{width:34px;height:0;border-radius:6px 6px 0 0;transition:height 1.4s cubic-bezier(.2,.8,.2,1);position:relative}
+.b.t{background:var(--y)} .b.p{background:#3a3a37}
+.b em{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-style:normal;font-size:13px;color:var(--mute);white-space:nowrap;opacity:0;transition:opacity .4s 1.3s}
+.on .b em{opacity:1}
+.grp small{font-size:16px;color:var(--mute)}
+.leg{display:flex;gap:22px;font-size:16px;color:var(--mute);margin-top:16px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+/* S5 fan */
+#s5{display:flex;flex-direction:column;gap:18px}
+svg text{font-family:-apple-system,Helvetica,Arial;fill:var(--mute);font-size:13px}
+#fan .obs{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-dasharray:3000;stroke-dashoffset:3000}
+.on #fan .obs{animation:draw 3.2s ease .3s forwards}
+#fan .band{opacity:0;transition:opacity 1.2s ease 3.3s}.on #fan .band{opacity:1}
+#fan .med{fill:none;stroke:var(--y);stroke-width:3;stroke-dasharray:1200;stroke-dashoffset:1200}
+.on #fan .med{animation:draw 1.6s ease 3.6s forwards}
+.stamps{display:flex;gap:10px;flex-wrap:wrap}
+.st{font-size:15px;font-weight:700;padding:7px 12px;border-radius:7px;border:1.5px solid var(--line);opacity:0;transform:scale(1.4);transition:all .35s cubic-bezier(.2,.9,.2,1.3)}
+.st.ok{border-color:#3d6b3d;color:#9be29b}.st.ko{border-color:var(--hot);color:var(--hot);background:rgba(255,107,44,.08)}
+.st.show{opacity:1;transform:none}
+/* S6 human */
+#s6{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.card{border:1.5px solid var(--line);border-radius:18px;padding:30px;background:#0e0e0d;display:flex;flex-direction:column;gap:16px}
+.card p{font-size:22px;line-height:1.45}
+.btn{align-self:flex-start;background:var(--y);color:#111;font-weight:750;font-size:22px;padding:14px 26px;border-radius:12px;transition:transform .15s,background .4s}
+.btn.press{transform:scale(.94)}.btn.done{background:#9be29b}
+.trace{display:flex;flex-direction:column;gap:9px;font-family:Menlo,monospace;font-size:16px}
+.row{display:flex;align-items:center;gap:12px;opacity:0;transform:translateX(-14px);transition:all .4s ease}
+.row.show{opacity:1;transform:none}
+.row .t{color:var(--mute);width:96px}
+.row .bar2{height:10px;border-radius:5px;background:var(--y)}
+.row.g .bar2{background:#a99ff0}
+.row .n{color:var(--ink)}
+/* S7 */
+#s7{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:26px}
+.stack{display:flex;gap:16px}
+.chip{border:1.5px solid #333;border-radius:999px;padding:10px 20px;font-size:19px}
+</style></head><body>
+<div class="grain"></div>
+
+<section class="scene" id="s1">
+  <div class="rise">
+    <div class="kick">Hackathon Ahead of Time · Mistral × ClickHouse</div>
+    <div class="logo"><div class="drop"></div><h1>Amont</h1></div>
+    <p class="big">Voir venir l'arrêt d'une centrale <span class="y">avant</span> que le fleuve ne soit trop chaud.</p>
+  </div>
+  <svg class="river" viewBox="0 0 1280 120" preserveAspectRatio="none"><path d="M0,70 C160,20 300,110 460,60 S760,20 900,70 S1160,110 1280,50"/><path d="M0,90 C180,50 320,120 480,85 S780,45 920,92 S1170,120 1280,78"/></svg>
+</section>
+
+<section class="scene" id="s2">
+  <div class="facts rise">
+    <div class="kick">Le problème</div>
+    <h2>Quand le fleuve chauffe,<br>la centrale <span class="hot">s'arrête</span>.</h2>
+    <div class="fact"><b>22 juin 2026</b>Golfech coupe un réacteur : la Garonne va atteindre 28 °C.</div>
+    <div class="fact"><b>25 juin 2026</b>Trois réacteurs à l'arrêt : Golfech, Bugey, Nogent. Les prix montent.</div>
+  </div>
+  <div class="thermo">
+    <div class="temp"><span id="tval">22.0</span><span style="font-size:70px">°C</span></div>
+    <div class="bar"><i></i></div>
+    <div class="limit">seuil en aval de Golfech · 28 °C</div>
+  </div>
+</section>
+
+<section class="scene" id="s3">
+  <div class="rise"><div class="kick">La chaîne</div><h2>Des données au plan d'action</h2></div>
+  <div class="pipe">
+    <div class="wire"><i></i><div class="pulse"></div></div>
+    <div class="node"><b>Hub'Eau</b><span>température du fleuve + météo prévue</span></div>
+    <div class="node"><b>ClickHouse</b><span>~35 000 prévisions stockées</span></div>
+    <div class="node"><b>Timestral</b><span>J+1 → J+10, 21 quantiles</span></div>
+    <div class="node"><b>Risque en SQL</b><span>P(T > seuil), aucun chiffre inventé</span></div>
+    <div class="node"><b>Mistral Large 4</b><span>5 agents : plan, données, prévision, critique, rédaction</span></div>
+    <div class="node h"><b>Humain</b><span>valide ou refuse</span></div>
+  </div>
+  <div class="lf">Langfuse trace chaque étape · latence · coût · scores</div>
+</section>
+
+<section class="scene" id="s4">
+  <div class="rise">
+    <div class="kick">Backtest · étés 2022–2023 · 244 prévisions</div>
+    <div class="gain">−<span id="gval">0</span>%</div>
+    <p class="big">d'erreur pour Timestral face à la persistance à J+1.<br><span class="y">Meilleur à toutes les échéances</span>, sans aucun entraînement.</p>
+  </div>
+  <div>
+    <div class="chart" id="chart"></div>
+    <div class="leg"><span><i style="background:var(--y)"></i>Timestral 28M</span><span><i style="background:#3a3a37"></i>Persistance</span><span>erreur moyenne, °C</span></div>
+  </div>
+</section>
+
+<section class="scene" id="s5">
+  <div class="rise"><div class="kick">Démo · question posée le 20 août 2023</div><h2>« Quel risque pour Golfech cette semaine ? »</h2></div>
+  <svg id="fan" viewBox="0 0 1100 330" width="1100" height="330"></svg>
+  <div class="stamps" id="stamps"></div>
+</section>
+
+<section class="scene" id="s6">
+  <div class="card">
+    <div class="kick">Proposition du Rédacteur</div>
+    <p>Risque élevé de dépasser 25 °C jusqu'au <span class="y">25 août</span>. J+6 et J+7 bloqués par la Critique : incertitude trop forte.</p>
+    <div class="btn" id="btn">Valider la proposition</div>
+    <p style="font-size:16px;color:var(--mute)">Écrit dans la table approvals, hors de la boucle du modèle. Aucun envoi automatique.</p>
+  </div>
+  <div class="card">
+    <div class="kick">Trace Langfuse</div>
+    <div class="trace" id="trace"></div>
+    <p style="font-size:18px"><span class="y" style="font-weight:700">9 observations</span> · 2 appels Mistral Large 4 · <span class="y" style="font-weight:700">0,004 $</span> le run</p>
+  </div>
+</section>
+
+<section class="scene" id="s7">
+  <div class="logo"><div class="drop" style="width:70px;height:70px"></div><h1 style="font-size:120px">Amont</h1></div>
+  <p class="big" style="text-align:center">Des probabilités honnêtes, des agents qui s'arrêtent et demandent,<br>un humain qui décide. Prêt pour l'été 2027.</p>
+  <div class="stack"><span class="chip">Timestral</span><span class="chip">Mistral Large 4</span><span class="chip">ClickHouse</span><span class="chip">Langfuse</span></div>
+  <p style="font-size:18px;color:var(--mute)">github.com/brunodasilvalopes/HACK-Mistral</p>
+</section>
+
+<script src="../plan/etat-data.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const scenes=[["s1",0],["s2",6.5],["s3",15],["s4",25],["s5",35],["s6",48],["s7",58]];
+const END=65;
+function show(id){document.querySelectorAll(".scene.on").forEach(e=>{e.classList.remove("on");e.classList.add("off")});const e=document.getElementById(id);e.classList.remove("off");void e.offsetWidth;e.classList.add("on");}
+const at=(t,f)=>setTimeout(f,t*1000);
+function count(el,from,to,dur,dec){const t0=performance.now();(function f(n){const k=Math.min(1,(n-t0)/dur);const e=1-Math.pow(1-k,3);el.textContent=(from+(to-from)*e).toFixed(dec);if(k<1)requestAnimationFrame(f)})(t0);}
+// S3 nodes
+function lightNodes(){document.querySelectorAll("#s3 .node").forEach((n,i)=>setTimeout(()=>n.classList.add("lit"),300+i*850));}
+// S4 chart
+const H=[1,3,5,7,10];const mae=(h,m)=>MAE.find(r=>r[0]===h&&r[1]===m)[2];
+function buildChart(){const c=$("#chart"),max=2.3;c.innerHTML=H.map(h=>`<div class="grp"><div class="bars"><div class="b t" data-v="${mae(h,'timestral')}"><em>${mae(h,'timestral').toFixed(2).replace('.',',')}</em></div><div class="b p" data-v="${mae(h,'persistence')}"><em>${mae(h,'persistence').toFixed(2).replace('.',',')}</em></div></div><small>J+${h}</small></div>`).join("");
+ setTimeout(()=>c.querySelectorAll(".b").forEach((b,i)=>setTimeout(()=>b.style.height=(b.dataset.v/max*330)+"px",i*120)),400);}
+// S5 fan
+function buildFan(){const s=$("#fan"),L=50,R=1080,T=10,B=290;const d0=new Date(OBS[0][0]),d1=new Date(FC[FC.length-1][0]);const span=(d1-d0)/864e5;
+ const x=d=>L+((new Date(d)-d0)/864e5)*(R-L)/span,lo=19,hi=29,y=v=>B-(v-lo)/(hi-lo)*(B-T);let h="";
+ for(let v=20;v<=28;v+=2)h+=`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="#1d1d1b"/><text x="${L-10}" y="${y(v)+4}" text-anchor="end">${v}°</text>`;
+ h+=`<line x1="${L}" x2="${R}" y1="${y(25)}" y2="${y(25)}" stroke="#f5c400" stroke-dasharray="4 5" opacity=".7"/><text x="${R}" y="${y(25)-8}" text-anchor="end" style="fill:#f5c400">seuil proxy 25 °C</text>`;
+ h+=`<line x1="${L}" x2="${R}" y1="${y(28)}" y2="${y(28)}" stroke="#ff6b2c" stroke-dasharray="8 6" opacity=".7"/><text x="${R}" y="${y(28)-8}" text-anchor="end" style="fill:#ff6b2c">seuil réglementaire 28 °C</text>`;
+ const xe=x("2023-08-20");h+=`<line x1="${xe}" x2="${xe}" y1="${T}" y2="${B}" stroke="#555" stroke-dasharray="3 4"/><text x="${xe-8}" y="${T+14}" text-anchor="end">20 août</text>`;
+ const band=FC.map(r=>[x(r[0]),y(r[4])]).concat(FC.slice().reverse().map(r=>[x(r[0]),y(r[2])]));
+ h+=`<polygon class="band" points="${band.map(p=>p.join(",")).join(" ")}" fill="#f5c400" fill-opacity=".18" stroke="#f5c400" stroke-opacity=".35"/>`;
+ h+=`<polyline class="obs" points="${OBS.map(r=>x(r[0])+","+y(r[1])).join(" ")}"/>`;
+ h+=`<polyline class="med" points="${FC.map(r=>x(r[0])+","+y(r[3])).join(" ")}"/>`;
+ h+=`<text x="${L}" y="${B+26}">25 juil.</text><text x="${R}" y="${B+26}" text-anchor="end">30 août</text><text x="${(L+R)/2}" y="${B+26}" text-anchor="middle">— observé   ▬ prévision Timestral (médiane, q10–q90)</text>`;
+ s.innerHTML=h;
+ const st=$("#stamps");const items=[["J+1 · 90 %","ok"],["J+2 · 92 %","ok"],["J+3 · 90 %","ok"],["J+4 · 80 %","ok"],["J+5 · 39 %","ok"],["J+6 · BLOQUÉ","ko"],["J+7 · BLOQUÉ","ko"]];
+ st.innerHTML=items.map(([t,k])=>`<span class="st ${k}">${t}</span>`).join("");
+ st.querySelectorAll(".st").forEach((e,i)=>setTimeout(()=>e.classList.add("show"),5600+i*(i>4?700:380)));}
+// S6
+function buildTrace(){const rows=[["amont.ask",620,""],["orchestrator",130,"g"],["data",60,""],["forecast",80,""],["critic",40,""],["guardrail",30,""],["writer",210,"g"]];
+ $("#trace").innerHTML=rows.map(([n,w,k])=>`<div class="row ${k}"><span class="t">${n}</span><span class="bar2" style="width:${w/2.2}px"></span></div>`).join("");
+ $("#trace").querySelectorAll(".row").forEach((r,i)=>setTimeout(()=>r.classList.add("show"),600+i*260));
+ setTimeout(()=>$("#btn").classList.add("press"),5200);setTimeout(()=>{const b=$("#btn");b.classList.remove("press");b.classList.add("done");b.textContent="✓ Validé par Bruno";},5400);}
+buildChart();buildFan();buildTrace();
+const hooks={s2:()=>count($("#tval"),22,28.0,3200,1),s3:lightNodes,s4:()=>{buildChart();count($("#gval"),0,Math.round((1-mae(1,'timestral')/mae(1,'persistence'))*100),1800,0)},s5:buildFan,s6:buildTrace};
+scenes.forEach(([id,t])=>at(t,()=>{show(id);hooks[id]&&hooks[id]()}));
+at(END,()=>document.title="END");
+</script>
+</body></html>

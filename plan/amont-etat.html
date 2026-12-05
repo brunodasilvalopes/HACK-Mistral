@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amont — où on en est</title>
+<style>
+  :root{--bg:#f4f7f8;--card:#fff;--ink:#11282e;--muted:#5a7177;--line:#d3e0e3;--river:#0b6f7a;--river2:#9fd3d8;--heat:#c4501f;--grey:#8a9ba0;--ok:#2f7a45;--wait:#b7791f;--no:#c0392b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Inter,sans-serif;padding:24px max(16px,4vw) 60px}
+  .wrap{max-width:1150px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+  h1{margin:0;font-size:2rem} h2{margin:0;font-size:1.15rem}
+  .sub{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi b{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums;color:var(--river)}
+  .bar{height:14px;background:#e3ecee;border-radius:7px;overflow:hidden}
+  .bar span{display:block;height:100%;background:var(--river);width:55%}
+  table{border-collapse:collapse;width:100%;font-size:.92rem}
+  td,th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{font-size:.75rem;text-transform:uppercase;color:var(--muted);letter-spacing:.05em}
+  .s{font-weight:600;white-space:nowrap}
+  .ok{color:var(--ok)} .wait{color:var(--wait)} .no{color:var(--no)}
+  svg text{font-size:11px;fill:var(--muted)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+  .legend i{display:inline-block;width:14px;height:4px;margin-right:6px;vertical-align:middle;border-radius:2px}
+  ul{margin:0;padding-left:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Amont — où on en est</h1>
+    <p class="sub">Point à 14:58 · données lues en direct dans ClickHouse sur vps-ts · rendu visé 16:00</p>
+  </div>
+
+  <div class="card">
+    <h2>Avancement : environ 55 %</h2>
+    <div class="bar"><span></span></div>
+    <table>
+      <tr><td class="s ok">✔ J1</td><td>ClickHouse sur ton serveur, données Garonne (St-Aignan, 2021–2023) + météo prévue à l'époque, Timestral réel installé et branché</td></tr>
+      <tr><td class="s ok">✔ J2</td><td>Backtest à origine glissante sur les étés 2022 et 2023, comparé à la persistance ; vues risque, Brier, délais, scénario €</td></tr>
+      <tr><td class="s wait">⏳ J3</td><td>5 agents Mistral Large 4 (en construction maintenant) — clé Mistral OK, <b>clés Langfuse manquantes</b></td></tr>
+      <tr><td class="s wait">⏳ J4</td><td>Bugey, scénario € final, README de démo (15:30 → 15:40)</td></tr>
+      <tr><td class="s wait">⏳ Rendu</td><td>Vidéo de démo + repo + lien Langfuse (15:40 → 16:00)</td></tr>
+    </table>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b id="k1"></b>prévisions Timestral stockées dans ClickHouse</div>
+    <div class="kpi"><b id="k2"></b>d'erreur en moins que la persistance à J+1</div>
+    <div class="kpi"><b id="k3"></b>d'erreur en moins à J+7</div>
+    <div class="kpi"><b id="k4"></b>Brier à J+1 (persistance : <span id="k4b"></span>) — plus bas = mieux</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Timestral bat la persistance à chaque échéance</h2>
+      <p class="sub">Erreur moyenne en °C (MAE), étés 2022–2023, 244 prévisions par échéance. Plus bas = mieux.</p>
+      <div class="legend"><span><i style="background:var(--river)"></i>Timestral 28M</span><span><i style="background:var(--grey)"></i>Persistance (« demain = aujourd'hui »)</span></div>
+      <svg id="c1" viewBox="0 0 520 260" width="100%"></svg>
+    </div>
+    <div class="card">
+      <h2>Rejeu : canicule d'août 2023, prévision émise le 20 août</h2>
+      <p class="sub">Garonne à St-Aignan (proxy amont de Golfech). Bande = q10–q90, trait = médiane, points = observé.</p>
+      <div class="legend"><span><i style="background:var(--river2)"></i>q10–q90</span><span><i style="background:var(--river)"></i>médiane prévue</span><span><i style="background:var(--ink)"></i>observé</span><span><i style="background:var(--heat)"></i>seuil proxy 25 °C</span></div>
+      <svg id="c2" viewBox="0 0 520 260" width="100%"></svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Est-ce qu'on coche ce que le hackathon demande ?</h2>
+    <table>
+      <tr><th>Exigence</th><th>État</th><th>Détail</th></tr>
+      <tr><td>Timestral fait toutes les prévisions</td><td class="s ok">✔</td><td>Timestral-28M, zero-shot, 21 quantiles, météo prévue en covariable</td></tr>
+      <tr><td>Timestral « appelé depuis le SQL »</td><td class="s wait">≈</td><td>Appelé en Python sur le serveur puis inséré dans ClickHouse ; tout le reste (risque, backtest, Brier) est en SQL. Déclaré honnêtement</td></tr>
+      <tr><td>Tout dans ClickHouse, prévisions avec date et taille du modèle</td><td class="s ok">✔</td><td>created_at + model_size + run_id sur chaque ligne, table provenance (URL, sha256)</td></tr>
+      <tr><td>Un backtest sur une fenêtre jamais vue</td><td class="s ok">✔</td><td>Origine glissante, contexte toujours antérieur à la date d'émission (test anti-fuite)</td></tr>
+      <tr><td>Mistral Large 4 orchestre, agents aux rôles clairs</td><td class="s wait">⏳</td><td>J3 en cours : orchestrateur, Données, Prévision, Critique (peut bloquer), Rédacteur</td></tr>
+      <tr><td>Tout tracé dans Langfuse + au moins une éval + coût par run</td><td class="s no">✘</td><td><b>Bloqué : il faut tes clés Langfuse</b> (pk-lf, sk-lf, host)</td></tr>
+      <tr><td>Rien ne touche le monde réel sans humain</td><td class="s ok">✔</td><td>Table approvals écrite seulement par la commande humaine ; aucun outil d'envoi</td></tr>
+      <tr><td>ClickHouse à l'échelle (beaucoup de séries)</td><td class="s wait">≈</td><td>35 000+ prévisions mais une seule série de fleuve : point faible, à renforcer si le temps le permet</td></tr>
+      <tr><td>Décision avec l'incertitude à côté</td><td class="s wait">⏳</td><td>Vue risque P(T &gt; seuil) prête ; phrase du Rédacteur au J3</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Ce qu'il faut savoir</h2>
+    <ul>
+      <li>Hub'Eau n'a <b>aucune</b> température 2026 près de Golfech : le backtest porte sur 2022–2023, rien n'est inventé.</li>
+      <li>À St-Aignan l'eau n'a jamais dépassé 27 °C : on utilise un seuil proxy de 25 °C (20 jours au-dessus) et on affiche toujours le seuil réglementaire de 28 °C.</li>
+      <li>Timestral sous-estime un peu le pic du 22–24 août 2023 (l'observé touche le haut de la bande) : à dire dans la démo, c'est l'« honnêteté sur les ratés ».</li>
+    </ul>
+  </div>
+</div>
+<script src="etat-data.js"></script>
+<script>
+const NS="http://www.w3.org/2000/svg";
+function el(svg,tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;svg.appendChild(e);return e;}
+const fmt=(v,d=2)=>v.toFixed(d).replace(".",",");
+// KPIs
+const m=(h,meth)=>MAE.find(r=>r[0]===h&&r[1]===meth)[2];
+document.getElementById("k1").textContent=NFC.toLocaleString("fr-FR");
+document.getElementById("k2").textContent="−"+Math.round((1-m(1,"timestral")/m(1,"persistence"))*100)+" %";
+document.getElementById("k3").textContent="−"+Math.round((1-m(7,"timestral")/m(7,"persistence"))*100)+" %";
+document.getElementById("k4").textContent=fmt(BRIER[0][1],3);
+document.getElementById("k4b").textContent=fmt(BRIER[0][2],3);
+// Chart 1 : MAE par échéance
+(function(){const s=document.getElementById("c1"),L=44,R=505,T=12,B=228;
+ const hs=[...new Set(MAE.map(r=>r[0]))];const max=Math.ceil(Math.max(...MAE.map(r=>r[2]))*2)/2;
+ const x=h=>L+(h-1)*(R-L)/(hs.length-1), y=v=>B-(v/max)*(B-T);
+ for(let v=0;v<=max+1e-9;v+=0.5){el(s,"line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#e3ecee"});el(s,"text",{x:L-8,y:y(v)+4,"text-anchor":"end"},fmt(v,1));}
+ hs.forEach(h=>el(s,"text",{x:x(h),y:B+16,"text-anchor":"middle"},"J+"+h));
+ el(s,"text",{x:L,y:B+32},"échéance");
+ [["persistence","#8a9ba0"],["timestral","#0b6f7a"]].forEach(([meth,c])=>{const pts=hs.map(h=>[x(h),y(m(h,meth))]);
+  el(s,"polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:c,"stroke-width":2.5});
+  pts.forEach(p=>el(s,"circle",{cx:p[0],cy:p[1],r:3,fill:c}));
+  const last=pts[pts.length-1];el(s,"text",{x:last[0]-4,y:last[1]-8,"text-anchor":"end",style:"fill:"+c+";font-weight:600"},fmt(m(hs[hs.length-1],meth))+" °C");});
+})();
+// Chart 2 : éventail août 2023
+(function(){const s=document.getElementById("c2"),L=40,R=505,T=12,B=228;
+ const days=OBS.map(r=>r[0]).concat(FC.map(r=>r[0]).filter(d=>!OBS.some(o=>o[0]===d)));
+ const dmin=new Date(OBS[0][0]),dmax=new Date(days[days.length-1]);const span=(dmax-dmin)/864e5;
+ const x=d=>L+((new Date(d)-dmin)/864e5)*(R-L)/span;
+ const vals=OBS.map(r=>r[1]).concat(FC.flatMap(r=>[r[2],r[4]]));const lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals,28)+0.3);
+ const y=v=>B-(v-lo)/(hi-lo)*(B-T);
+ for(let v=lo;v<=hi;v+=1){el(s,"line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#eef3f4"});if((v-lo)%2===0)el(s,"text",{x:L-6,y:y(v)+4,"text-anchor":"end"},v+"°");}
+ ["2023-07-25","2023-08-01","2023-08-10","2023-08-20","2023-08-30"].forEach(d=>el(s,"text",{x:x(d),y:B+16,"text-anchor":"middle"},d.slice(8)+"/"+d.slice(5,7)));
+ el(s,"line",{x1:x("2023-08-20"),x2:x("2023-08-20"),y1:T,y2:B,stroke:"#11282e","stroke-dasharray":"3 3"});
+ el(s,"text",{x:x("2023-08-20")-4,y:T+10,"text-anchor":"end"},"émission 20/08");
+ const band=FC.map(r=>[x(r[0]),y(r[4])]).concat(FC.slice().reverse().map(r=>[x(r[0]),y(r[2])]));
+ el(s,"polygon",{points:band.map(p=>p.join(",")).join(" "),fill:"#9fd3d8","fill-opacity":0.6});
+ el(s,"polyline",{points:FC.map(r=>x(r[0])+","+y(r[3])).join(" "),fill:"none",stroke:"#0b6f7a","stroke-width":2.5});
+ [[25,"#c4501f","seuil proxy 25 °C"],[28,"#c4501f","seuil réglementaire aval 28 °C"]].forEach(([v,c,t],i)=>{el(s,"line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:c,"stroke-dasharray":i?"6 4":"2 3","stroke-width":1.5});el(s,"text",{x:L+4,y:y(v)-4,style:"fill:"+c},t);});
+ el(s,"polyline",{points:OBS.map(r=>x(r[0])+","+y(r[1])).join(" "),fill:"none",stroke:"#11282e","stroke-width":1.2});
+ OBS.forEach(r=>el(s,"circle",{cx:x(r[0]),cy:y(r[1]),r:2.2,fill:"#11282e"}));
+})();
+</script>
+</body>
+</html>

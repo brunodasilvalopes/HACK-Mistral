@@ -1,0 +1,1 @@
+On rejoue la canicule d'août 2023. L'orchestrateur fait le plan, l'agent Données lit ClickHouse en lecture seule, l'agent Prévision reprend la prévision Timestral. La Critique bloque les jours six et sept, car l'incertitude est trop grande. Le Rédacteur écrit la proposition, et rien ne se passe sans validation humaine.

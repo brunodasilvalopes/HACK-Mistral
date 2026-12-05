@@ -1,0 +1,1 @@
+Chaque run apparaît dans Langfuse, avec chaque agent, chaque appel à Mistral, sa latence et son coût, environ quatre dixièmes de centime. La décision humaine est écrite hors de la boucle du modèle : l'agent propose, il n'agit jamais seul.

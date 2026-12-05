@@ -14,3 +14,15 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 sandbox/
+
+# rendus intermédiaires et fichiers régénérables
+presentation/renders/frames/
+*.blend1
+video/.playwright-cli/
+video/rec/
+video/chk*.png
+*.log
+
+# documents des organisateurs (le deck contient les mots de passe Wi-Fi)
+PDF document.pdf
+PDF document 2.pdf

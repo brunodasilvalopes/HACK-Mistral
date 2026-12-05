@@ -1,0 +1,1 @@
+Nous assumons nos limites : il n'existe pas de température 2026 en données ouvertes, donc le backtest porte sur 2022 et 2023, et Timestral rate le tout début de la vague d'août. La suite : toutes les centrales en bord de fleuve, prêtes pour l'été 2027. Merci.

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amont — schéma</title>
+<style>
+  :root{--bg:#f4f7f8;--card:#fff;--ink:#11282e;--muted:#5a7177;--line:#d3e0e3;--river:#0b6f7a;--heat:#c4501f;--llm:#5a4fb0}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Inter,sans-serif;padding:24px max(16px,4vw) 64px}
+  .wrap{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+  h1{font-size:2.4rem;margin:0}
+  h2{font-size:1.3rem;margin:0 0 4px}
+  p{margin:0;max-width:75ch}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+  .sub{color:var(--muted)}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem}
+  .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+  .mermaid{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:.92rem}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .tbl{overflow-x:auto}
+  .p0{color:#fff;background:var(--heat);border-radius:4px;padding:1px 7px;font-weight:600;font-size:.8rem}
+  .p1{color:#fff;background:var(--river);border-radius:4px;padding:1px 7px;font-weight:600;font-size:.8rem}
+  .p2{color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 7px;font-size:.8rem}
+  code{font-family:ui-monospace,Menlo,monospace;font-size:.85em;background:#eef3f4;padding:1px 5px;border-radius:4px}
+  .big{font-size:1.15rem}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:800px){.row{grid-template-columns:1fr}}
+  .ex{border-left:4px solid var(--river);padding:8px 14px;background:#eef6f7;border-radius:0 6px 6px 0}
+  .ex.h{border-color:var(--heat);background:#fbeee7}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div>
+  <h1>Amont</h1>
+  <p class="big sub">Prévoir 1 à 10 jours à l'avance si le fleuve dépassera le seuil qui oblige la centrale à ralentir, puis proposer à un acheteur d'électricité quoi réserver. Un humain valide.</p>
+</div>
+
+<div class="row">
+  <div class="ex"><b>Ce qu'Amont prévoit</b><br>« Golfech jeudi : Garonne à 27,1 °C (médiane), 28,6 °C au q90. Probabilité de dépasser 28 °C : 31 %. »</div>
+  <div class="ex h"><b>Ce qu'Amont propose</b><br>« Réserver 40 MW pour la semaine prochaine. Économie estimée entre X et Y €, avec ces hypothèses de prix. » → l'humain valide ou refuse.</div>
+</div>
+<p class="sub" style="font-size:.85rem">Les chiffres ci-dessus montrent le format attendu. Ce ne sont pas des résultats.</p>
+
+<div class="card">
+  <h2>1. Le schéma de fonctionnement</h2>
+  <p class="sub">De gauche à droite : les données entrent, sont stockées, Timestral prévoit, le SQL calcule le risque, les agents écrivent une proposition, et l'humain décide. Langfuse enregistre tout ce qui se passe.</p>
+  <div class="legend">
+    <span style="--c:#d9eef0">Code et SQL (calcule les chiffres)</span>
+    <span style="--c:#e7e4f7">Agents Mistral (organisent, vérifient, rédigent)</span>
+    <span style="--c:#fbe2d6">Humain</span>
+  </div>
+<pre class="mermaid">
+flowchart LR
+  subgraph S["① Sources publiques"]
+    direction TB
+    S1["Hub'Eau<br/>température des fleuves"]
+    S2["Open-Meteo<br/>météo prévue"]
+    S3["Presse + EDF<br/>arrêts été 2026"]
+    S4["ASNR<br/>seuils par centrale"]
+    S5["ENTSO-E<br/>prix de l'électricité"]
+  end
+
+  subgraph C["② Collecte (ton serveur)"]
+    direction TB
+    C1["Scripts API<br/>(Hub'Eau, Open-Meteo, ENTSO-E)"]
+    C2["Argos<br/>(texte web : arrêts, seuils)"]
+    C3["👤 Bruno relit<br/>avant insertion"]
+    C2 --> C3
+  end
+
+  subgraph D["③ ClickHouse — base amont"]
+    direction TB
+    D1[("Données figées<br/>+ provenance")]
+    D2["Timestral en SQL<br/>T° du fleuve J+1…J+10<br/>météo en covariable"]
+    D3["Calcul SQL<br/>P(T° > seuil)<br/>+ persistance pour comparer"]
+    D1 --> D2 --> D3
+  end
+
+  subgraph A["④ Agents Mistral"]
+    direction TB
+    A0["Orchestrateur<br/>Mistral Large 4"]
+    A1["Agent Données"]
+    A2["Agent Prévision"]
+    A3["Critique<br/>⛔ peut bloquer"]
+    A4["Rédacteur<br/>phrase de décision"]
+    A0 --> A1 --> A2 --> A3 --> A4
+  end
+
+  H["⑤ 👤 Humain<br/>valide / refuse<br/>(table approvals)"]
+  L["Langfuse<br/>traces, coût par run,<br/>score Brier"]
+
+  S1 & S2 & S5 --> C1
+  S3 & S4 --> C2
+  C1 --> D1
+  C3 --> D1
+  D3 --> A0
+  A4 --> H
+  A -.trace.-> L
+  D -.trace SQL.-> L
+
+  classDef code fill:#d9eef0,stroke:#0b6f7a,color:#11282e
+  classDef llm fill:#e7e4f7,stroke:#5a4fb0,color:#11282e
+  classDef hum fill:#fbe2d6,stroke:#c4501f,color:#11282e
+  class S1,S2,S3,S4,S5,C1,C2,D1,D2,D3,L code
+  class A0,A1,A2,A3,A4 llm
+  class C3,H hum
+</pre>
+</div>
+
+<div class="card">
+  <h2>2. Ce qui se passe pendant une question (la démo)</h2>
+  <p class="sub">Exemple : « Quel risque pour Golfech la semaine prochaine ? ». Chaque flèche est visible dans la trace Langfuse.</p>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Acheteur
+  participant O as Orchestrateur (Large 4)
+  participant D as Agent Données
+  participant P as Agent Prévision
+  participant CH as ClickHouse + Timestral
+  participant C as Critique
+  participant R as Rédacteur
+  actor H as Humain
+  U->>O: Quel risque pour Golfech la semaine prochaine ?
+  O->>D: Les données sont-elles à jour ?
+  D->>CH: SQL lecture seule
+  CH-->>D: OK (ou trous → stop et demande)
+  O->>P: Prévois J+1 à J+10
+  P->>CH: Appel Timestral en SQL (météo en covariable)
+  CH-->>P: Quantiles + P(T° > 28 °C) + persistance
+  O->>C: Vérifie
+  alt Timestral pire que la persistance ou fourchette trop large
+    C-->>H: ⛔ Bloque et demande à l'humain
+  else OK
+    C-->>O: Validé, sources citées
+  end
+  O->>R: Rédige la proposition
+  R-->>H: « Réserver 40 MW… entre X et Y € »
+  H->>CH: Valide ou refuse (table approvals)
+</pre>
+</div>
+
+<div class="card">
+  <h2>3. Les données à collecter (pour ton terminal Argos)</h2>
+  <p class="sub">Les P0 sont indispensables. La première ligne décide si on continue avec Golfech ou si on passe à Bugey.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Donnée</th><th>Où la prendre</th><th>Quoi exactement</th><th>On continue si…</th></tr></thead>
+    <tbody>
+      <tr><td><span class="p0">P0</span></td><td><b>Température du fleuve</b></td><td>Hub'Eau<br><code>/api/v1/temperature/station</code><br><code>/api/v1/temperature/chronique</code></td><td>Station juste en amont de chaque centrale. Étés 2022 à 2026, ramenés à une valeur par jour</td><td>Golfech a au moins 2 étés complets, dont 2026. Sinon on passe à Bugey</td></tr>
+      <tr><td><span class="p0">P0</span></td><td><b>Météo telle que prévue à l'époque</b></td><td>Open-Meteo « Previous Runs », sinon « Historical Forecast »</td><td>Aux coordonnées des 4 centrales, juin à septembre 2022 à 2026 : température de l'air, soleil, pluie</td><td>Prévisions faites au moins 5 jours à l'avance disponibles pour 2026</td></tr>
+      <tr><td><span class="p0">P0</span></td><td><b>Arrêts réels de l'été 2026</b></td><td>Argos : EDF, AFP, presse locale, CLI de Golfech</td><td>Golfech (22 juin, 29–30 juillet, 8 août), Bugey (25 juin, 11 août), Nogent (25 juin), et les autres trouvés</td><td>Chaque date confirmée par 2 sources</td></tr>
+      <tr><td><span class="p0">P0</span></td><td><b>Seuil de chaque centrale</b></td><td>Argos : ASNR, presse</td><td>Golfech et Nogent : 28 °C en aval. Bugey et Chooz : à trouver</td><td>Un seuil sourcé pour Golfech et pour Bugey</td></tr>
+      <tr><td><span class="p1">P1</span></td><td><b>Date des avis EDF</b> (la référence à battre)</td><td>ENTSO-E (indisponibilités), sinon dates dans la presse</td><td>Pour chaque arrêt, le jour où EDF l'a annoncé</td><td>Donne l'avance réelle d'Amont sur EDF</td></tr>
+      <tr><td><span class="p1">P1</span></td><td><b>Prix de l'électricité</b></td><td>ENTSO-E (jeton gratuit)</td><td>Prix spot France, juin à août 2026</td><td>Pas de jeton à 14:30 → prix supposé, écrit en clair</td></tr>
+      <tr><td><span class="p1">P1</span></td><td><b>Météo d'aujourd'hui</b></td><td>Open-Meteo, prévisions à 16 jours</td><td>Pour la démo en direct</td><td>Mise en cache avant la démo</td></tr>
+      <tr><td><span class="p2">P2</span></td><td>Débit des fleuves</td><td>Hub'Eau hydrométrie</td><td>Le mois en cours seulement</td><td>Bonus</td></tr>
+    </tbody>
+  </table></div>
+  <p class="sub" style="font-size:.85rem">Coordonnées approximatives : Golfech 44.11 N 0.85 E · Bugey 45.80 N 5.27 E · Nogent-sur-Seine 48.52 N 3.52 E · Chooz 50.09 N 4.79 E</p>
+</div>
+
+<div class="card">
+  <h2>4. Le calendrier jusqu'au rendu</h2>
+  <p class="sub">Deux coupes : à 14:45, si Golfech ne fonctionne pas de bout en bout, on simplifie. À 15:40, on arrête de coder.</p>
+<pre class="mermaid">
+gantt
+  dateFormat HH:mm
+  axisFormat %H:%M
+  section Données
+  Go/no-go Hub'Eau + Timestral       :crit, a1, 13:30, 30m
+  Collecte et données figées         :a2, 13:30, 60m
+  section Prévision
+  Golfech de bout en bout + backtest :crit, b1, 14:00, 45m
+  Coupe : on simplifie si ça bloque  :milestone, m1, 14:45, 0m
+  section Agents
+  5 agents + Langfuse + approvals    :c1, 14:45, 35m
+  Ajouter Bugey + scénario en €      :c2, 15:20, 20m
+  section Rendu
+  Gel du code, vidéo, README, envoi  :crit, d1, 15:40, 20m
+</pre>
+</div>
+
+<div class="card">
+  <h2>5. Ce que tu dois trancher</h2>
+  <ol>
+    <li><b>Périmètre :</b> Golfech d'abord, puis Bugey. Nogent et Chooz seulement s'il reste du temps.</li>
+    <li><b>Où installer ClickHouse :</b> sur ton serveur, ou sur ClickHouse Cloud (400 $ de crédits) ?</li>
+    <li><b>Collecte :</b> les API par des scripts, le texte du web par Argos. Tu relis chaque arrêt et chaque seuil avant qu'on l'insère.</li>
+    <li><b>Les euros :</b> présentés comme un scénario avec ses hypothèses, jamais comme un gain mesuré.</li>
+    <li><b>Rendu :</b> on vise 16:00, même si le resource pack dit 17:00.</li>
+  </ol>
+</div>
+
+</div>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "base", flowchart: { curve: "basis" },
+    themeVariables: { fontFamily: "-apple-system, Segoe UI, Inter, sans-serif", fontSize: "15px", primaryColor: "#d9eef0", lineColor: "#5a7177" } });
+</script>
+</body>
+</html>
