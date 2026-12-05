@@ -100,23 +100,85 @@ class HttpLangfuseTracer(NoopTracer):  # pragma: no cover - réseau et clés
     def url(self):
         return "%s/trace/%s" % (os.environ["LANGFUSE_HOST"].rstrip("/"), self.trace_id)
 
-    def flush(self):
-        ev = self.events()
+    # Langfuse Cloud n'accepte plus l'ingestion v3 depuis le 19 nov. 2026 : traces en OpenTelemetry (OTLP/HTTP JSON)
+    # sur /api/public/otel/v1/traces, scores sur /api/public/scores.
+    def _post(self, path, payload):
         auth = base64.b64encode(("%s:%s" % (os.environ["LANGFUSE_PUBLIC_KEY"],
                                             os.environ["LANGFUSE_SECRET_KEY"])).encode()).decode()
-        req = urllib.request.Request(os.environ["LANGFUSE_HOST"].rstrip("/") + "/api/public/ingestion",
-                                     data=json.dumps({"batch": ev}, default=str).encode("utf-8"), method="POST")
+        req = urllib.request.Request(os.environ["LANGFUSE_HOST"].rstrip("/") + path,
+                                     data=json.dumps(payload, default=str).encode("utf-8"), method="POST")
         req.add_header("Content-Type", "application/json")
         req.add_header("Authorization", "Basic " + auth)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                out = json.loads(resp.read().decode("utf-8") or "{}")
+                return resp.status, None
         except urllib.error.HTTPError as exc:
-            return {"sent": 0, "mode": "langfuse", "error": "HTTP %s" % exc.code}
+            return exc.code, exc.read().decode("utf-8", "replace")[:300]
         except (urllib.error.URLError, OSError) as exc:
-            return {"sent": 0, "mode": "langfuse", "error": str(getattr(exc, "reason", exc))}
-        errors = out.get("errors") or []
-        return {"sent": len(ev) - len(errors), "mode": "langfuse", "errors": errors[:3]}
+            return 0, str(getattr(exc, "reason", exc))
+
+    def otlp(self):
+        def attr(k, v):
+            if isinstance(v, bool):
+                return {"key": k, "value": {"boolValue": v}}
+            if isinstance(v, int):
+                return {"key": k, "value": {"intValue": str(v)}}
+            if isinstance(v, float):
+                return {"key": k, "value": {"doubleValue": v}}
+            if not isinstance(v, str):
+                v = json.dumps(v, ensure_ascii=False, default=str)
+            return {"key": k, "value": {"stringValue": v}}
+
+        ns = lambda t: str(int(t * 1e9))
+        sid = lambda h: h[:16]
+        start = min([s["start"] for s in self.spans] or [time.time()])
+        end = max([s.get("end", s["start"]) for s in self.spans] or [time.time()])
+        root_id = uuid.uuid4().hex[:16]
+        spans = [{"traceId": self.trace_id, "spanId": root_id, "name": self.name, "kind": 1,
+                  "startTimeUnixNano": ns(start), "endTimeUnixNano": ns(end),
+                  "attributes": [attr("langfuse.trace.name", self.name),
+                                 attr("langfuse.trace.input", redact(self.trace_input)),
+                                 attr("langfuse.trace.output", redact(self.trace_output)),
+                                 attr("langfuse.observation.type", "agent")]}]
+        for s in self.spans:
+            kind = s["kind"]
+            otype = {"generation": "generation", "guardrail": "guardrail", "tool": "tool"}.get(kind, "span")
+            a = [attr("langfuse.observation.type", otype),
+                 attr("langfuse.observation.input", s["input"]),
+                 attr("langfuse.observation.output", s.get("output")),
+                 attr("langfuse.observation.metadata", s["metadata"])]
+            if kind == "guardrail":
+                a.append(attr("langfuse.observation.level", "WARNING"))
+            if kind == "generation":
+                usage = s.get("usage") or {}
+                a += [attr("gen_ai.request.model", s.get("model") or ""),
+                      attr("langfuse.observation.model.name", s.get("model") or ""),
+                      attr("gen_ai.usage.input_tokens", int(usage.get("prompt_tokens") or 0)),
+                      attr("gen_ai.usage.output_tokens", int(usage.get("completion_tokens") or 0)),
+                      attr("langfuse.observation.usage_details",
+                           {"input": int(usage.get("prompt_tokens") or 0),
+                            "output": int(usage.get("completion_tokens") or 0)}),
+                      attr("langfuse.observation.cost_details", s.get("cost_details") or {})]
+            spans.append({"traceId": self.trace_id, "spanId": sid(s["id"]),
+                          "parentSpanId": sid(s["parent"]) if s["parent"] else root_id,
+                          "name": s["name"], "kind": 1, "startTimeUnixNano": ns(s["start"]),
+                          "endTimeUnixNano": ns(s.get("end", s["start"])), "attributes": a})
+        return {"resourceSpans": [{"resource": {"attributes": [attr("service.name", "amont")]},
+                                   "scopeSpans": [{"scope": {"name": "amont"}, "spans": spans}]}]}
+
+    def flush(self):
+        payload = self.otlp()
+        n = len(payload["resourceSpans"][0]["scopeSpans"][0]["spans"])
+        status, err = self._post("/api/public/otel/v1/traces", payload)
+        errors = [] if 200 <= status < 300 else [{"endpoint": "otel", "status": status, "error": err}]
+        for sc in self.scores:
+            st, er = self._post("/api/public/scores", {"traceId": self.trace_id, "name": sc["name"],
+                                                        "value": sc["value"], "comment": sc["comment"],
+                                                        "dataType": "NUMERIC"})
+            if not 200 <= st < 300:
+                errors.append({"endpoint": "scores", "status": st, "error": er})
+        return {"sent": n if not errors or errors[0]["endpoint"] != "otel" else 0, "scores": len(self.scores),
+                "mode": "langfuse-otel", "errors": errors[:3]}
 
 
 def get_tracer(name="amont"):
