@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, LogoMark, Menu, type IconName } from "@/components/kit";
+import PlantBlueprint from "@/components/PlantBlueprint";
 import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
 import { deg, eur, frDate, frDateLong, now, pct } from "@/lib/format";
@@ -235,35 +236,31 @@ export default function Dashboard() {
             {/* =============================== PRIX =============================== */}
             {view === "price" && (
               <>
-                {/* l'essentiel */}
-                <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#E8E8E5", background: calm ? C.soft : "linear-gradient(135deg,#FAFAF8,#FFFFFF 60%)", animationDelay: "40ms" }}>
-                  <div className="flex flex-col gap-3">
-                    <span className="inline-flex items-center gap-2 self-start h-7 px-2.5 rounded-[7px] text-[12.5px] font-medium" style={calm ? { background: C.okSoft, color: C.ok } : { background: C.heatSoft, color: C.heat }}>
-                      <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: calm ? C.ok : C.heat }} /></span>
-                      {calm ? "Pas de hausse prévue" : `Hausse prévue dans ${peakIdx + 1} jour${peakIdx ? "s" : ""}`}
-                    </span>
-                    <h2 className="text-[26px] md:text-[30px] font-semibold tracking-[-0.025em] leading-tight">
-                      {calm ? "Le prix de l'électricité reste stable sur 10 jours." : `Le prix va ${ratio >= 1.8 ? "presque doubler" : `monter de ${Math.round((ratio - 1) * 100)} %`} ${frDateLong(peak.date)}.`}
-                    </h2>
-                    <p className="text-[15px] leading-relaxed max-w-[620px]" style={{ color: C.ink2 }}>
-                      {calm
-                        ? <>Aucune centrale sur fleuve ne risque de s&apos;arrêter. Vous pouvez acheter normalement.</>
-                        : <>Environ <b style={{ color: C.ink }}>{peak.price} €/MWh</b> au lieu de {client.contract_price} € dans votre contrat. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}</b> (jours « Très élevé » ci-dessous). Cause : risque d&apos;arrêt de {peak.driver.site}, la {peak.driver.river} devant dépasser {peak.driver.threshold_c} °C.</>}
-                    </p>
+                {/* la centrale, en plan */}
+                <section className="rise" style={{ animationDelay: "40ms" }}>
+                  <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
+                  <h2 className="text-[34px] md:text-[44px] font-semibold tracking-[-0.035em] leading-none mt-2">{top.site}</h2>
+                  <p className="text-[15px] mt-3 max-w-[720px]" style={{ color: C.ink2 }}>
+                    {calm ? <>Pas de risque d&apos;arrêt sur 10 jours : le prix de l&apos;électricité reste stable.</>
+                      : <>Le prix va {ratio >= 1.8 ? "presque doubler" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
+                  </p>
+                  <div className="mt-4 -mx-2">
+                    <PlantBlueprint river={top.river} tempNow={deg(top.temp_now)} peak={deg(Math.max(...top.days.map((x) => x.q50)))} threshold={top.threshold_c}
+                      risk={Math.round(top.event.p_shutdown * 100)} riskDate={frDate(top.event.date)} price={peak.price} contract={client.contract_price} alert={!calm} />
                   </div>
-                  {!calm && (
-                    <div className="rounded-[14px] bg-white border p-5 flex flex-col gap-3" style={{ borderColor: C.line }}>
-                      <div><p className="text-[13px]" style={{ color: C.muted }}>Si vous ne faites rien</p><p className="text-[30px] font-semibold tracking-[-0.03em] tabular leading-tight">+{eur(top.cost.without)}</p></div>
-                      <div className="flex items-center justify-between text-[13.5px]"><span style={{ color: C.ink2 }}>Avec le plan</span><span className="tabular font-medium">+{eur(top.cost.with)}</span></div>
-                      <button onClick={() => setView("plan")} className="h-10 rounded-[10px] text-white text-[13.5px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#2A2A2A] transition-all" style={{ background: C.ink }}>
-                        <span className="size-2 rounded-full" style={{ background: C.lime }} />Économiser {eur(top.cost.savings)}<Icon name="arrowright" size={14} />
-                      </button>
-                    </div>
-                  )}
                 </section>
 
-                {/* jour par jour */}
-                <Section title="Prix prévu, jour par jour" delay={120} right={
+                {/* widgets */}
+                <section className="rise grid grid-cols-1 md:grid-cols-3 gap-4 mt-6" style={{ animationDelay: "160ms" }}>
+                  <GrainCard tone="warm" kicker="Vous économisez" value={calm ? "0 €" : eur(top.cost.savings)} sub={calm ? "aucune action nécessaire" : `si vous suivez le plan · sans rien faire +${eur(top.cost.without)}`}
+                    action={calm ? undefined : { label: "Voir le plan", onClick: () => setView("plan") }} />
+                  <GrainCard tone="sand" kicker="Prix au pic" value={`${peak.price} €/MWh`} sub={`${frDateLong(peak.date)} · contrat ${client.contract_price} €`} />
+                  <GrainCard tone="cool" kicker="Risque d'arrêt" value={`${Math.round(top.event.p_shutdown * 100)} %`} sub={`${top.site} · ${calm ? "sur 10 jours" : frDateLong(top.event.date)}`}
+                    action={{ label: "Voir les agents", onClick: analyse }} />
+                </section>
+
+                {/* prix jour par jour */}
+                <Section title="Prix prévu, jour par jour" delay={240} right={
                   <div className="inline-flex p-1 rounded-[10px]" style={{ background: C.soft }} role="tablist">
                     {([7, 10] as const).map((v) => <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)} className={`h-8 px-3.5 rounded-[7px] text-[13.5px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : ""}`} style={{ color: range === v ? C.ink : C.ink2 }}>{v} jours</button>)}
                   </div>
@@ -274,43 +271,9 @@ export default function Dashboard() {
                   <p className="text-[13.5px] mt-3" style={{ color: C.ink2 }}>
                     <b>{shortDay(pd.date)} {dm(pd.date)}</b> · environ {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </p>
-                </Section>
-
-                {/* pourquoi */}
-                <Section title="Pourquoi le prix bouge" delay={220}>
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <Panel title="Risque d'arrêt des centrales">
-                      <div className="flex flex-col gap-5">
-                        {sites.map((s) => (
-                          <div key={s.site} className="flex items-center gap-4">
-                            <span className="w-[120px] shrink-0 text-[14px] truncate">{s.site.replace("-sur-Seine", "")}</span>
-                            <span className="flex-1 h-2.5 rounded-full overflow-hidden" style={{ background: "#EFEEEA" }}>
-                              <span className="block h-full rounded-full bar-in" style={{ width: `${Math.max(4, s.event.p_shutdown * 100)}%`, background: s.status === "alerte" ? `linear-gradient(90deg,${C.sun},${C.heat})` : "#BDBCB6" }} />
-                            </span>
-                            <span className="w-[124px] text-right text-[13px] tabular whitespace-nowrap" style={{ color: s.status === "alerte" ? C.heat : C.muted }}>{Math.round(s.event.p_shutdown * 100)} % {s.status === "alerte" ? `· ${dm(s.event.date)}` : ""}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </Panel>
-                    <Panel title="Température des fleuves (seuil 28 °C)">
-                      <div className="flex flex-col gap-5">
-                        {sites.map((s) => {
-                          const pk = Math.max(...s.days.map((x) => x.q50));
-                          const P = (t: number) => Math.min(100, Math.max(0, ((t - (s.threshold_c - 6)) / 7.5) * 100));
-                          return (
-                            <div key={s.site} className="flex items-center gap-4">
-                              <span className="w-[120px] shrink-0 text-[14px] truncate">{s.river}</span>
-                              <span className="relative flex-1 h-2.5 rounded-full" style={{ background: "#EFEEEA" }}>
-                                <span className="absolute inset-y-0 rounded-full bar-in" style={{ left: `${P(s.temp_now)}%`, width: `${Math.max(2, P(pk) - P(s.temp_now))}%`, background: pk > s.threshold_c ? C.heat : "#BDBCB6" }} />
-                                <span className="absolute -top-1 -bottom-1 w-px bg-black/50" style={{ left: `${P(s.threshold_c)}%` }} />
-                              </span>
-                              <span className="w-[124px] text-right text-[13px] tabular whitespace-nowrap" style={{ color: pk > s.threshold_c ? C.heat : C.muted }}>{deg(s.temp_now)} → {t1(pk)}°</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </Panel>
-                  </div>
+                  {sites.length > 1 && (
+                    <p className="text-[13px] mt-1.5" style={{ color: C.muted }}>Autres centrales : {sites.slice(1).map((x) => `${x.site.replace("-sur-Seine", "")} ${Math.round(x.event.p_shutdown * 100)} %`).join(" · ")}</p>
+                  )}
                 </Section>
               </>
             )}
@@ -598,6 +561,24 @@ function PriceGlass({ days, sel, onSel, contract, headline }: {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* Petit widget granuleux (dégradé chaud, grain, motif de carrés arrondis). */
+function GrainCard({ tone, kicker, value, sub, action }: { tone: "warm" | "sand" | "cool"; kicker: string; value: string; sub: string; action?: { label: string; onClick: () => void } }) {
+  return (
+    <div className={`grain ${tone === "warm" ? "" : tone} rounded-[22px] min-h-[200px] p-5 flex flex-col justify-end gap-1`}>
+      <div className="grain-fade absolute inset-x-0 bottom-0 h-2/3 -z-[1]" />
+      {action && (
+        <button onClick={action.onClick} aria-label={action.label} title={action.label}
+          className="absolute top-4 right-4 size-11 rounded-full bg-white text-[#23221F] grid place-items-center hover:scale-105 active:scale-95 transition-transform">
+          <Icon name="arrowright" size={16} />
+        </button>
+      )}
+      <span className="text-[13px] text-white/75">{kicker}</span>
+      <span className="text-[30px] font-semibold tracking-[-0.03em] leading-none tabular">{value}</span>
+      <span className="text-[13px] text-white/70 mt-1">{sub}</span>
     </div>
   );
 }
