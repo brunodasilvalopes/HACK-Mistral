@@ -10,6 +10,13 @@ ENV_FILE="$HOME/.config/amont/clickhouse.env"
 set -a
 . "$ENV_FILE"
 set +a
+# Clés Mistral / Langfuse (J3), facultatives : sans elles, `amont ask` tourne en gabarit / traceur no-op.
+KEYS_FILE="$HOME/.config/amont/.env"
+if [ -r "$KEYS_FILE" ]; then
+  set -a
+  . "$KEYS_FILE"
+  set +a
+fi
 CLICKHOUSE_HOST="http://127.0.0.1:8123"
 AMONT_PYTHON="$HOME/amont/.venv/bin/python"
 export CLICKHOUSE_HOST AMONT_PYTHON

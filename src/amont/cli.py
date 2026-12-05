@@ -209,6 +209,68 @@ def cmd_accept_j1(args):
     return 1
 
 
+def cmd_ask(args):
+    """Cinq agents, ordre imposé ; sorties dans agent_outputs et runs ; trace Langfuse (ou no-op déclaré)."""
+    from amont import agents, ch, mistral
+    from amont.tracing import get_tracer
+
+    fixture = None
+    if args.offline:
+        with open(os.path.join(ROOT, "tests", "fixtures", "payload_2023-08-20.json"), encoding="utf-8") as f:
+            fixture = json.load(f)
+        print("MODE FIXTURE : valeurs synthétiques, pas une prévision Timestral ; rien n'est stocké.")
+    elif not ch.available():
+        raise ch.Unavailable("ClickHouse non joignable (CLICKHOUSE_HOST)")
+    llm = mistral.chat if (mistral.available() and not args.no_llm) else None
+    if llm is None:
+        print("Mistral : pas d'appel (clé absente ou --no-llm) ; orchestrateur et rédacteur en gabarit.")
+    spent = 0.0
+    if fixture is None:
+        rows = ch.query_json("SELECT sum(cost_usd) AS s FROM amont.agent_outputs")
+        spent = float(rows[0]["s"] or 0) if rows else 0.0
+    tracer = get_tracer("amont.ask")
+    out = agents.ask(args.question, args.as_of.isoformat(), ch, tracer, llm=llm, known_plants=tuple(known_plants()),
+                     spent_before=spent, fixture_payload=fixture)
+    if fixture is None:
+        ch.insert_rows("amont.agent_outputs", out["outputs"])
+        ch.insert_rows("amont.runs", [out["run_row"]])
+    sent = tracer.flush()
+    if args.dump_trace:
+        with open(args.dump_trace, "w", encoding="utf-8") as f:
+            json.dump({"batch": tracer.events()}, f, ensure_ascii=False, indent=1, default=str)
+    p = out["payload"]
+    print("plan : orchestrator → data → forecast → critic → writer (centrale %s, J+1…J+7)" % out["plant"])
+    print("SQL data : %s" % agents.DATA_SQL)
+    if p:
+        print("prévision Timestral : run %s (%s), émission %s" % (p["run_id"], p["model_size"], p["as_of"]))
+    for r in out["verdict"]["per_horizon"]:
+        h = next(x for x in p["horizons"] if x["horizon"] == r["horizon"])
+        print("  J+%d %s  q50 %.2f °C [%.2f ; %.2f]  p_proxy %.3f  p_reg %.3f  %s" % (
+            r["horizon"], h["target_date"], h["q50"], h["q10"], h["q90"], h["p_proxy"], h["p_reg"],
+            "OK" if r["ok"] else "BLOQUÉ : " + "; ".join(r["reasons"])))
+    print("statut : %s" % out["status"])
+    print("texte : %s" % out["text"])
+    print("run_id : %s   trace_id : %s   coût : %.6f $ (cumul %.4f $ / %.0f $)" % (
+        out["run_id"], out["trace_id"], out["cost_usd"], spent + out["cost_usd"], mistral.budget()))
+    print("trace : %s" % (tracer.url() or "no-op (clés Langfuse absentes) : %d spans, %d scores en mémoire"
+                          % (len(tracer.spans), len(tracer.scores))), "|", json.dumps(sent, ensure_ascii=False))
+    if out["status"] == "proposal":
+        print("Proposition seulement : rien n'est envoyé. Valider : bin/amont approve %s --by <nom>" % out["run_id"])
+    return 0
+
+
+def cmd_approve(args):
+    from amont import agents, ch
+
+    try:
+        row = agents.approve(ch, args.run_id, args.by, refuse=args.refuse, comment=args.comment)
+    except (LookupError, ValueError) as exc:
+        print("REFUS : %s" % exc, file=sys.stderr)
+        return EXIT_USAGE
+    print("approvals : +1 ligne (%s, %s par %s)" % (row["run_id"], row["decision"], row["decided_by"]))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="amont")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -241,6 +303,19 @@ def main(argv=None):
     p.add_argument("--vps", default="vps-ts", help="hôte ssh où vérifier ss -ltn (8123/9000 sur 127.0.0.1)")
     p.add_argument("--no-vps", action="store_true", help="ne pas vérifier ss sur l'hôte distant")
     p.set_defaults(func=cmd_accept_j1)
+    p = sub.add_parser("ask", help="cinq agents (orchestrator, data, forecast, critic, writer) tracés")
+    p.add_argument("question")
+    p.add_argument("--as-of", required=True, type=iso_date, help="date d'émission AAAA-MM-JJ")
+    p.add_argument("--offline", action="store_true", help="fixture synthétique, rien n'est stocké")
+    p.add_argument("--no-llm", action="store_true", help="pas d'appel Mistral (gabarits)")
+    p.add_argument("--dump-trace", help="écrire le lot d'ingestion Langfuse (déjà masqué) dans ce fichier JSON")
+    p.set_defaults(func=cmd_ask)
+    p = sub.add_parser("approve", help="décision humaine : seule écriture dans amont.approvals")
+    p.add_argument("run_id")
+    p.add_argument("--by", required=True)
+    p.add_argument("--refuse", action="store_true")
+    p.add_argument("--comment", default="")
+    p.set_defaults(func=cmd_approve)
     args = ap.parse_args(argv)
     if getattr(args, "plant", None) is not None:
         plants = known_plants()

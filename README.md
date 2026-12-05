@@ -7,6 +7,8 @@ une validation humaine obligatoire avant toute action.
 > État au J2 (5 déc. 2026, 14:58, après correctif d'alignement) : backtest Golfech 2022–2023 mesuré, Timestral-28M
 > bat la persistance à toutes les échéances (MAE et Brier proxy, n = 244), **mais n'anticipe pas** le début de
 > l'épisode d'août 2023 (délai 0) ; voir « Backtest (J2) » et « Limites (J2) ».
+> J3 (15:10) : cinq agents Mistral en ordre imposé, Critique bloquant, `amont approve` ; Langfuse en no-op faute de
+> clés (voir « Agents (J3) » et « Limites (J3) »).
 
 ## Ce qui est mesuré, et ce qui ne l'est pas
 
@@ -109,6 +111,63 @@ Mesuré le 5 déc. 2026 à 14:57 sur vps-ts (run `bt-aad4adbc9fac`, **13 s** don
 - Vues : `risk` (`p_reg`, `p_proxy` pour toute prévision), `bt_eval`, `backtest_scores`, `backtest_scores_asof(as_of=…)`
   (cibles `< as_of` seulement, pour le Critique), `brier_by_horizon`, `proxy_episodes`, `proxy_alerts`, `lead_time` (+ arrêts
   validés, délai NULL faute de série 2026), `plant_status` (`no_series` sans station ou sans mesure), `scenario_eur`.
+
+## Agents (J3) : cinq agents, Critique bloquant, validation humaine
+
+```
+rsync -a --delete --exclude .git --exclude __pycache__ --exclude docs ./ vps-ts:amont/app/
+ssh vps-ts 'sh ~/amont/app/infra/run-on-vps.sh ask "Quel risque pour Golfech la semaine prochaine ?" --as-of 2023-08-20'
+ssh vps-ts 'sh ~/amont/app/infra/run-on-vps.sh ask "Golfech risque-t-il un dépassement ?" --as-of 2022-06-10'
+ssh vps-ts 'sh ~/amont/app/infra/run-on-vps.sh approve <run_id> --by bruno [--refuse] [--comment "…"]'
+bin/amont ask "…" --as-of 2023-08-20 --offline --no-llm     # fixture synthétique, rien n'est stocké
+```
+
+`amont ask` enchaîne, **dans un ordre imposé par le code** (le LLM ne choisit pas les outils) :
+
+1. `orchestrator` — Mistral Large 4 (`mistral-large-4`, `reasoning_effort=low`), plan en JSON ; seule la centrale
+   est reprise (validée contre `config/plants.csv`), l'ordre et les échéances J+1…J+7 sont fixés en code.
+2. `data` — un SELECT filtré (`check_sql` : une requête, SELECT seul, tables `amont.*` autorisées, aucune fonction
+   de table `url`/`file`/`remote`/`s3`…, rien qui contienne `timestral`), exécuté avec `readonly=1`.
+3. `forecast` — déterministe : la **dernière** prévision Timestral stockée pour (centrale, émission) dans `risk`
+   (q10/q50/q90, `p_reg`, `p_proxy`) et les scores de `backtest_scores_asof(as_of)` (cibles `< as_of`).
+4. `critic` — règles en code, échéance par échéance : bloque si aucun score antérieur, si n < 30, si MAE Timestral
+   ≥ MAE persistance, ou si q90 − q10 > 4 °C ; refuse tout score dont la cible est `≥ as_of`. Sortie dans un span
+   `guardrail`. `needs_human` si aucune échéance ne passe, sinon `proposal` sur les seules échéances admises.
+5. `writer` — Mistral Large 4 sur les échéances admises ; chaque nombre du texte doit figurer dans le payload, les
+   euros exigent le mot « scénario », un texte vide est refusé ; sinon gabarit déterministe.
+
+Sorties : 5 lignes par `trace_id` dans `amont.agent_outputs` (modèle, tokens, coût), 1 ligne dans `amont.runs`.
+Coût calculé en code (`cost.py`, 0,7 $ / 2,1 $ par million de tokens) et passé en `costDetails` des générations ;
+plafond cumulé `AMONT_MISTRAL_BUDGET` (défaut 40 $, cumul lu dans `agent_outputs`). Scores attachés à la trace :
+`brier_h1`…`brier_h7` (Brier proxy de Timestral sur les cibles `< as_of`). **Aucun outil d'envoi** ;
+`amont approve` est la seule écriture dans `amont.approvals` (refus code 2 si le run est inconnu).
+
+Langfuse : API publique d'ingestion en HTTP (`POST {LANGFUSE_HOST}/api/public/ingestion`, auth Basic), le SDK
+étant classé DO_NOT_INSTALL. Sans les trois clés, traceur **no-op déclaré** ; `--dump-trace fichier.json` écrit
+le lot qui serait envoyé (secrets masqués par `redact`).
+
+Mesuré le 5 déc. 2026 vers 15:10 sur vps-ts (vrai ClickHouse, vrai Mistral, prévisions du backtest
+`bt-81f7bf313498`) :
+
+- `--as-of 2023-08-20` → `proposal`, échéances J+1…J+5 admises (MAE Timestral < persistance, n ≥ 30), J+6 et J+7
+  bloquées (fourchette 4,38 et 4,49 °C > 4 °C). Texte Mistral vérifié contre le payload. Coût 0,0029 $.
+- `--as-of 2022-06-10` → `needs_human` : historique trop court à toutes les échéances (n = 8 à 2 < 30). 0,0012 $.
+- `agent_outputs` : 5 lignes pour chacun des deux `trace_id` ; `approve ask-7cd028eb6068 --by bruno` : approvals
+  0 → 1 ; run inconnu refusé (code 2).
+- Lot Langfuse (`--dump-trace`) : 1 trace, 6 spans (`orchestrator`, `data`, `forecast`, `critic`, `guardrail`,
+  `writer`), 2 générations avec `costDetails`, 7 scores `brier_h*` ; ni la clé Mistral ni le mot de passe
+  ClickHouse n'y figurent (0 occurrence).
+
+## Limites (J3)
+
+- **Clés Langfuse absentes à 15:10** : rien n'a été envoyé à Langfuse ; le format du lot d'ingestion n'a pas été
+  validé par un vrai serveur (risque « API de Langfuse v5 » ouvert). Dès que les clés sont dans
+  `~/.config/amont/.env` de vps-ts, `amont ask` envoie le lot et affiche le lien de la trace.
+- Pas d'utilisateur ClickHouse `amont_agent` dédié : la protection de l'agent `data` est le filtre `check_sql` plus
+  le réglage `readonly=1` par requête (testé contre le vrai ClickHouse : INSERT et `url()` refusés).
+- Le seuil de fourchette (4 °C) et n ≥ 30 sont fixés sans holdout ; le `brier_h*` attaché est historique (cibles
+  `< as_of`), pas le Brier de ce run.
+- Le Rédacteur peut retomber sur le gabarit (nombre arrondi non présent tel quel dans le payload) : c'est voulu.
 
 ## Données et licences
 

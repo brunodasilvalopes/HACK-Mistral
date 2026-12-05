@@ -210,3 +210,16 @@ Décidé par l'équipe.
   persistance (délai 0). Le chiffre « 7 jours contre 4 » est retiré du README.
 - Lignes de `amont.forecasts` créées avant 2026-12-05 13:55 UTC : alignement faux, conservées (ajout seul). Le J3
   doit lire le dernier `run_id`.
+
+## J3 (15:10) — agents, décidé par l'équipe
+
+- Ordre des agents imposé en code (orchestrator → data → forecast → critic → writer), pas de boucle d'outils libre :
+  le LLM ne produit que le plan (dont seule la centrale est reprise) et la phrase finale.
+- Critique : bloque une échéance si aucun score antérieur à as_of, si n < 30, si MAE Timestral ≥ persistance, ou si
+  q90 − q10 > 4 °C. `proposal` sur les échéances admises seulement ; `needs_human` si aucune ne passe.
+- Run bloqué de démonstration : émission 2022-06-10 (début du backtest, historique trop court). On ne modifie pas
+  la règle pour faire passer un run.
+- Mistral Large 4 raisonne avant de répondre : `reasoning_effort=low` (« none » refusé, HTTP 400), contenu en blocs
+  dont on ne garde que le texte, `max_tokens` 1500 / 3000. Un texte vide est refusé (gabarit).
+- Langfuse par l'API d'ingestion HTTP (SDK DO_NOT_INSTALL) ; brier_h* = Brier proxy historique (cibles < as_of).
+- Pas d'utilisateur ClickHouse amont_agent : filtre SQL + `readonly=1` par requête.

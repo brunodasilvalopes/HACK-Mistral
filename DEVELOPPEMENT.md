@@ -31,6 +31,8 @@ AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont load --plant golfech --files-o
 AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont forecast --plant golfech --as-of 2023-08-20 --model 28M
 /opt/anaconda3/bin/python3 -m pytest -q
 AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont accept-j1 --run   # critères du J1 ; code 4 ou 3 tant que bloqué
+ssh vps-ts 'sh ~/amont/app/infra/run-on-vps.sh ask "Quel risque pour Golfech ?" --as-of 2023-08-20'   # 5 agents
+ssh vps-ts 'sh ~/amont/app/infra/run-on-vps.sh approve <run_id> --by bruno'   # seule écriture dans approvals
 ```
 
 Docs : `README.md`, `DECISIONS.md`.
