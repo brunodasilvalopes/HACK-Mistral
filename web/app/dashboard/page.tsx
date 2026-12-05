@@ -184,7 +184,7 @@ export default function Dashboard() {
                     className={`h-10 px-3 rounded-[10px] flex items-center gap-3 text-[14.5px] transition-colors ${on ? "" : "hover:bg-black/[.03]"}`} style={on ? { background: "#EFEEEA" } : undefined}>
                     <Icon name={it.icon} size={18} stroke={1.5} />
                     <span className="flex-1 text-left">{it.label}</span>
-                    {!!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-[6px] text-[12px] font-semibold grid place-items-center tabular text-white" style={{ background: it.v === "plan" ? C.alert : "#8E8B84" }}>{it.badge}</span>}
+                    {!!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-[6px] text-[12px] font-semibold grid place-items-center tabular text-white" style={{ background: C.ink }}>{it.badge}</span>}
                   </button>
                 );
               })}
@@ -237,41 +237,27 @@ export default function Dashboard() {
             {/* =============================== PRIX =============================== */}
             {view === "price" && (
               <>
-                {/* état : alerte, protégé ou calme — visible en premier */}
-                {!calm && !decided && (
-                  <section className="rise mb-5 rounded-[10px] border flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4" style={{ background: C.alertSoft, borderColor: "#F4C7C7", borderLeft: `4px solid ${C.alert}` }}>
-                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.alert }}><Icon name="warning" size={20} stroke={2} /></span>
-                    <div className="flex-1 min-w-[260px]">
-                      <p className="text-[15px] font-semibold" style={{ color: C.alertInk }}>Alerte · hausse du prix dans {peakIdx + 1} jour{peakIdx ? "s" : ""}, action recommandée</p>
-                      <p className="text-[13.5px] mt-0.5" style={{ color: C.ink2 }}>
-                        {top.site} risque de s&apos;arrêter {frDateLong(top.event.date)} ({pct(top.event.p_shutdown)}). Prix attendu {peak.price} €/MWh au lieu de {client.contract_price} €.
-                        {" "}Sans action : <b style={{ color: C.ink }}>+{eur(top.cost.without)}</b>.
-                      </p>
-                    </div>
-                    <button onClick={() => setView("plan")} className="h-10 px-4 rounded-[8px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:brightness-110 transition-all" style={{ background: C.alert }}>
-                      Voir le plan d&apos;action<Icon name="arrowright" size={14} />
-                    </button>
-                  </section>
-                )}
-                {!calm && decided?.action === "validé" && (
-                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: C.goodSoft, borderColor: "#CBE8D6", borderLeft: `4px solid ${C.good}` }}>
-                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.good }}><Icon name="shield" size={20} stroke={2} /></span>
-                    <div className="flex-1"><p className="text-[15px] font-semibold" style={{ color: "#1E5E3A" }}>Vous êtes protégé · plan validé à {decided.at}</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Surcoût ramené à +{eur(top.cost.with)} au lieu de +{eur(top.cost.without)}. Amont continue de surveiller {top.site}.</p></div>
-                  </section>
-                )}
-                {!calm && decided?.action === "refusé" && (
-                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: "#FFF7E8", borderColor: "#F2DDB0", borderLeft: "4px solid #D99A1E" }}>
-                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: "#D99A1E" }}><Icon name="warning" size={20} stroke={2} /></span>
-                    <div className="flex-1"><p className="text-[15px] font-semibold" style={{ color: "#7A5208" }}>Risque non couvert · vous avez choisi de ne rien faire</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Surcoût attendu +{eur(top.cost.without)}. Motif : {decided.reason}.</p></div>
-                    <button onClick={() => setView("plan")} className="h-10 px-4 rounded-[8px] border text-[13.5px] bg-white" style={{ borderColor: "#E6D3A8" }}>Revoir</button>
-                  </section>
-                )}
-                {calm && (
-                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: C.goodSoft, borderColor: "#CBE8D6", borderLeft: `4px solid ${C.good}` }}>
-                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.good }}><Icon name="check" size={20} stroke={2.2} /></span>
-                    <div><p className="text-[15px] font-semibold" style={{ color: "#1E5E3A" }}>Tout va bien · aucune hausse prévue sur {nDays} jours</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Vous pouvez acheter normalement. Amont vous préviendra si la situation change.</p></div>
-                  </section>
-                )}
+                {/* état : alerte, protégé ou calme — même DA que le reste (blanc, graphite, un seul trait de couleur) */}
+                {(() => {
+                  const st = calm ? { tag: "Rien à signaler", col: C.good, title: `Aucune hausse prévue sur ${nDays} jours`, sub: "Vous pouvez acheter normalement. Amont vous préviendra si la situation change.", cta: null as null | { l: string; go: () => void } }
+                    : decided?.action === "validé" ? { tag: "Protégé", col: C.good, title: `Plan validé à ${decided.at}`, sub: `Surcoût ramené à +${eur(top.cost.with)} au lieu de +${eur(top.cost.without)}. Amont continue de surveiller ${top.site}.`, cta: null }
+                    : decided?.action === "refusé" ? { tag: "Risque non couvert", col: "#D99A1E", title: "Vous avez choisi de ne rien faire", sub: `Surcoût attendu +${eur(top.cost.without)} · ${decided.reason}`, cta: { l: "Revoir le plan", go: () => setView("plan") } }
+                    : { tag: "Alerte · action recommandée", col: C.alert, title: `Le prix monte dans ${peakIdx + 1} jour${peakIdx ? "s" : ""} : ${peak.price} €/MWh au lieu de ${client.contract_price} €`, sub: `${top.site} risque de s'arrêter ${frDateLong(top.event.date)} (${pct(top.event.p_shutdown)}). Sans action : +${eur(top.cost.without)}.`, cta: { l: "Voir le plan d'action", go: () => setView("plan") } };
+                  return (
+                    <section className="rise mb-6 border-t-2 pt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3" style={{ borderColor: st.col }}>
+                      <div className="min-w-[280px] flex-1">
+                        <p className="text-[11.5px] tracking-[.12em] uppercase font-medium" style={{ color: st.col }}>{st.tag}</p>
+                        <p className="text-[20px] font-semibold tracking-[-0.02em] mt-1">{st.title}</p>
+                        <p className="text-[13.5px] mt-1" style={{ color: C.ink2 }}>{st.sub}</p>
+                      </div>
+                      {st.cta && (
+                        <button onClick={st.cta.go} className="h-10 px-4 rounded-[8px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:bg-[#3A3935] transition-colors" style={{ background: C.ink }}>
+                          {st.cta.l}<Icon name="arrowright" size={14} />
+                        </button>
+                      )}
+                    </section>
+                  );
+                })()}
 
                 {/* la centrale (vraie photo) et ses chiffres */}
                 <section className="rise grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4" style={{ animationDelay: "40ms" }}>
@@ -318,7 +304,7 @@ export default function Dashboard() {
                   <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                     <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Prix des {nDays} prochains jours</h2>
                     <span className="text-[12.5px] flex items-center gap-3" style={{ color: C.muted }}>
-                      <span className="flex items-center gap-1.5"><span className="w-3 h-[3px]" style={{ background: C.alert }} />à éviter</span>€/MWh · contrat {client.contract_price} €
+                      <span className="flex items-center gap-1.5"><span className="w-3 h-[2px]" style={{ background: C.alert }} />à éviter</span>€/MWh · contrat {client.contract_price} €
                     </span>
                   </div>
                   <div className="overflow-x-auto rounded-[10px] border" style={{ borderColor: C.line }}>
@@ -328,11 +314,11 @@ export default function Dashboard() {
                         return (
                           <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
                             className="relative px-3 pt-4 pb-3 flex flex-col gap-1 text-left border-l first:border-l-0 transition-colors hover:bg-[#FAF9F6]"
-                            style={{ borderColor: C.line, background: on ? C.soft : bad ? "#FFF8F8" : "#fff" }}>
-                            <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: bad ? C.alert : d.lvl === 1 ? "#E9B949" : "transparent" }} />
+                            style={{ borderColor: C.line, background: on ? C.soft : "#fff" }}>
+                            <span className="absolute inset-x-0 top-0 h-[2px]" style={{ background: bad ? C.alert : d.lvl === 1 ? "#D9D4C9" : "transparent" }} />
                             <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {dm(d.date)}</span>
                             <span className="text-[18px] font-semibold tracking-[-0.02em] tabular">{d.price} €</span>
-                            <span className="text-[11px] whitespace-nowrap font-medium" style={{ color: bad ? C.alertInk : d.lvl === 1 ? "#8A6510" : C.muted }}>{bad ? "À éviter" : d.lvl === 1 ? "Élevé" : "Normal"}</span>
+                            <span className="text-[11px] whitespace-nowrap font-medium" style={{ color: bad ? C.ink : C.muted }}>{bad ? "À éviter" : d.lvl === 1 ? "Élevé" : "Normal"}</span>
                           </button>
                         );
                       })}
