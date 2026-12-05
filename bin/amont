@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lance la CLI Amont sans installation (bibliothèque standard ; pytest/numpy de l'interpréteur choisi).
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+PY="${AMONT_PYTHON:-python3}"
+PYTHONPATH="$HERE/src${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m amont "$@"

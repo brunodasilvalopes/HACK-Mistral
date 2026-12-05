@@ -1,0 +1,2 @@
+plant,lat,lon,station_code,threshold_reg_c,threshold_proxy_c,season_start,season_end,reg_source
+golfech,44.106,0.845,05152000,28,25,06-01,09-30,Arrêté du 18 sept. 2006 (moyenne journalière aval) ; station = proxy amont St-Aignan

@@ -1,0 +1,18 @@
+[
+ {
+  "source": "hubeau_temperature",
+  "url": "https://hubeau.eaufrance.fr/api/v1/temperature/chronique?code_station=05152000",
+  "sha256": "a8d136217f6e5ee6a4f1c88f6f3cbbee7b302d6d27b2abe671f45bc450fd83e9",
+  "license": "Licence Ouverte Etalab 2.0",
+  "file": "data/raw/hubeau_05152000_2021-06-01_2023-10-10.json.gz",
+  "n_records": 20688
+ },
+ {
+  "source": "openmeteo_previous_runs",
+  "url": "https://previous-runs-api.open-meteo.com/v1/forecast?models=gfs_global",
+  "sha256": "15d901da9074c5ba325106cda1420c3656f84f4d5502213bee5cb60b70436c3d",
+  "license": "CC BY 4.0 (Open-Meteo)",
+  "file": "data/raw/openmeteo_prev_gfs_global_golfech_2021-06-01_2023-10-10.json.gz",
+  "n_records": 20688
+ }
+]

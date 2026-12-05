@@ -1,0 +1,16 @@
+[project]
+name = "amont"
+version = "0.1.0"
+description = "Risque thermique des fleuves près des centrales : Timestral + ClickHouse + Langfuse"
+requires-python = ">=3.9"
+dependencies = []  # socle en bibliothèque standard ; paquets tiers seulement après vet-repo + accord de Bruno
+
+[project.optional-dependencies]
+forecast = ["timestral==1.0.0", "torch==2.15.0", "numpy"]
+agents = ["mistralai==3.8.0", "langfuse==5.2.0"]
+
+[project.scripts]
+amont = "amont.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

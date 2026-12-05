@@ -1,0 +1,24 @@
+{
+  "fixture": true,
+  "note": "Valeurs synthétiques pour tester les agents ; ce n'est pas une prévision Timestral.",
+  "plant": "golfech",
+  "as_of": "2023-08-20",
+  "model_size": "28M",
+  "run_id": "fixture000001",
+  "thresholds": {"reg_c": 28.0, "proxy_c": 25.0, "proxy_label": "seuil proxy amont, pas le seuil réglementaire aval de 28 °C"},
+  "horizons": [
+    {"horizon": 1, "target_date": "2023-08-21", "q10": 24.6, "q50": 25.3, "q90": 26.0, "p_reg": 0.01, "p_proxy": 0.68},
+    {"horizon": 2, "target_date": "2023-08-22", "q10": 24.5, "q50": 25.5, "q90": 26.4, "p_reg": 0.01, "p_proxy": 0.72},
+    {"horizon": 3, "target_date": "2023-08-23", "q10": 24.2, "q50": 25.4, "q90": 26.6, "p_reg": 0.01, "p_proxy": 0.65},
+    {"horizon": 4, "target_date": "2023-08-24", "q10": 23.9, "q50": 25.2, "q90": 26.6, "p_reg": 0.01, "p_proxy": 0.58},
+    {"horizon": 5, "target_date": "2023-08-25", "q10": 23.5, "q50": 24.9, "q90": 26.4, "p_reg": 0.01, "p_proxy": 0.47},
+    {"horizon": 6, "target_date": "2023-08-26", "q10": 23.0, "q50": 24.6, "q90": 26.3, "p_reg": 0.01, "p_proxy": 0.40},
+    {"horizon": 7, "target_date": "2023-08-27", "q10": 22.6, "q50": 24.3, "q90": 26.2, "p_reg": 0.01, "p_proxy": 0.35}
+  ],
+  "scores": [
+    {"method": "timestral", "horizon": 1, "mae": 0.35, "n": 200, "max_target_date": "2023-08-19"},
+    {"method": "persistence", "horizon": 1, "mae": 0.30, "n": 200, "max_target_date": "2023-08-19"},
+    {"method": "timestral", "horizon": 3, "mae": 0.70, "n": 200, "max_target_date": "2023-08-19"},
+    {"method": "persistence", "horizon": 3, "mae": 0.80, "n": 200, "max_target_date": "2023-08-19"}
+  ]
+}
