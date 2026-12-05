@@ -72,9 +72,9 @@ export default function Onboarding() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <span className="h-10 px-4 rounded-[10px] bg-white border border-line inline-flex items-center gap-3 text-[12.5px]">
+          <span className="h-10 px-4 rounded-[8px] bg-white border border-line inline-flex items-center gap-3 text-[12.5px]">
             <span className="text-muted">Progression</span>
-            <span className="w-24 h-1.5 rounded-full bg-soft overflow-hidden"><span className="block h-full bg-black rounded-full transition-all duration-500" style={{ width: `${((step + 1) / 4) * 100}%` }} /></span>
+            <span className="w-24 h-1.5 rounded-[2px] bg-soft overflow-hidden"><span className="block h-full bg-black rounded-full transition-all duration-500" style={{ width: `${((step + 1) / 4) * 100}%` }} /></span>
             <span className="tabular">{step + 1}/4</span>
           </span>
           <Btn kind="black" onClick={next} disabled={saving}>{saving ? <><Icon name="refresh" className="spin" />Première analyse…</> : step < 3 ? "Continuer" : "Terminer"}</Btn>
@@ -88,7 +88,7 @@ export default function Onboarding() {
             const cur = i === step, done = i < step;
             return (
               <button key={s.key} onClick={() => go(i)}
-                className={`text-left rounded-[14px] p-4 flex flex-col gap-4 transition-all duration-200 ${cur ? "bg-white shadow-soft" : "bg-soft hover:bg-[#ECEDEF]"}`}>
+                className={`text-left rounded-[12px] p-4 flex flex-col gap-4 transition-all duration-200 ${cur ? "bg-white shadow-soft" : "bg-soft hover:bg-[#ECEDEF]"}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-[17px] font-semibold tracking-[-0.01em] ${cur ? "text-ink" : "text-muted"}`}>{s.title}</span>
                   <Chip tone={done ? "lime" : cur ? "black" : "gray"} size="sm">{done ? "Terminé" : cur ? "En cours" : "À faire"}</Chip>
@@ -97,7 +97,7 @@ export default function Onboarding() {
               </button>
             );
           })}
-          <div className="mt-auto rounded-[14px] bg-soft p-4 text-[12px] text-muted leading-relaxed flex gap-2.5">
+          <div className="mt-auto rounded-[12px] bg-soft p-4 text-[12px] text-muted leading-relaxed flex gap-2.5">
             <Icon name="info" size={15} className="mt-px" />
             Ces informations servent à calculer votre coût et à rédiger les messages. Rien n&apos;est envoyé sans votre validation.
           </div>
@@ -146,7 +146,7 @@ export default function Onboarding() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Field label="E-mail équipe infra" icon="mail" value={c.infra_email} onChange={(v) => set("infra_email", v)} type="email" className="md:col-span-2" />
               <div className="md:col-span-2 rounded-[12px] border border-line p-4 flex items-center gap-4">
-                <span className="size-10 rounded-[10px] bg-soft text-ink grid place-items-center"><Icon name="bolt" /></span>
+                <span className="size-10 rounded-[8px] bg-soft text-ink grid place-items-center"><Icon name="bolt" /></span>
                 <div className="flex-1">
                   <p className="text-[13.5px] font-medium">J&apos;ai un agrégateur d&apos;effacement</p>
                   <p className="text-[12px] text-muted">Amont pourra proposer {Math.round(c.mw * 0.2)} MW d&apos;effacement les jours de pic.</p>
@@ -188,7 +188,7 @@ export default function Onboarding() {
 
         {/* aperçu en direct */}
         <aside className="hidden xl:flex flex-col gap-3">
-          <div className="relative rounded-[16px] overflow-hidden h-[300px] bg-[#2B2D31] text-white">
+          <div className="relative rounded-[12px] overflow-hidden h-[300px] bg-[#2B2D31] text-white">
             <img src="/login.jpg" alt="" aria-hidden="true" className="kenburns absolute inset-0 w-full h-full object-cover object-[62%_center] grayscale" />
             <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,14,16,.8)_0%,rgba(14,14,16,.1)_60%)]" />
             <div className="absolute left-5 right-5 bottom-5 flex flex-col gap-1">
@@ -201,10 +201,10 @@ export default function Onboarding() {
             <div className="flex items-center justify-between"><span className="text-[15px] font-semibold">Exposition</span><Chip tone="gray">{c.city}</Chip></div>
             <div className="grid grid-cols-3 gap-3">
               {[["Conso", `${c.mw} MW`], ["Prix fixe", `${c.covered_pct} %`], ["Exposé", `${exposed} MW`]].map(([k, v]) => (
-                <div key={k} className="rounded-[10px] bg-soft p-3"><p className="text-[11.5px] text-muted">{k}</p><p className="text-[17px] font-semibold tabular mt-1">{v}</p></div>
+                <div key={k} className="rounded-[8px] bg-soft p-3"><p className="text-[11.5px] text-muted">{k}</p><p className="text-[17px] font-semibold tabular mt-1">{v}</p></div>
               ))}
             </div>
-            <div className="h-2 rounded-full bg-soft overflow-hidden flex">
+            <div className="h-2 rounded-[2px] bg-soft overflow-hidden flex">
               <span className="h-full bg-black transition-all duration-500" style={{ width: `${c.covered_pct}%` }} />
               <span className="h-full bg-lime transition-all duration-500" style={{ width: `${100 - c.covered_pct}%` }} />
             </div>
@@ -226,8 +226,8 @@ function Range({ label, value, min, max, step, unit, onChange, className = "" }:
     <div className={`rounded-[12px] border border-line p-4 flex flex-col gap-3 ${className}`}>
       <div className="flex justify-between text-[12.5px]"><span className="text-muted">{label}</span><span className="tabular font-medium">{value} {unit}</span></div>
       <div className="relative h-5 flex items-center">
-        <span className="absolute inset-x-0 h-1.5 rounded-full bg-soft" />
-        <span className="absolute left-0 h-1.5 rounded-full bg-lime" style={{ width: `${p}%` }} />
+        <span className="absolute inset-x-0 h-1.5 rounded-[2px] bg-soft" />
+        <span className="absolute left-0 h-1.5 rounded-[2px] bg-lime" style={{ width: `${p}%` }} />
         <span className="absolute size-0 border-x-[7px] border-x-transparent border-t-[9px] border-t-black -translate-x-1/2 -top-1 pointer-events-none" style={{ left: `${p}%` }} />
         <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label}
           className="absolute inset-0 w-full opacity-0 cursor-pointer" />

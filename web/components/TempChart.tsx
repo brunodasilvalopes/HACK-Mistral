@@ -68,7 +68,7 @@ export default function TempChart({ s, height = 280 }: { s: Site; height?: numbe
       </svg>
 
       {hd && hover !== null && (
-        <div className="pop absolute top-0 pointer-events-none bg-black text-white rounded-[10px] px-3 py-2 text-[12px] leading-snug shadow-pop tabular"
+        <div className="pop absolute top-0 pointer-events-none bg-black text-white rounded-[8px] px-3 py-2 text-[12px] leading-snug shadow-pop tabular"
           style={{ left: `${(X(k + 1 + hover) / W) * 100}%`, transform: `translateX(${hover > 5 ? "calc(-100% - 10px)" : "10px"})` }}>
           <div className="font-medium">{dotDate(hd.date)} · {deg(hd.q50)}</div>
           <div className="text-white/55">Risque de dépassement {pct(hd.p_over)}</div>

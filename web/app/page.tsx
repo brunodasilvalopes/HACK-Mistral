@@ -41,7 +41,7 @@ export default function Login() {
         <header className="flex items-center justify-between">
           <Logo className="text-white" />
           {known && (
-            <button onClick={() => router.push("/dashboard")} className="h-9 px-4 rounded-[10px] text-[13px] font-medium bg-white text-ink hover:bg-soft transition-colors shadow-soft">
+            <button onClick={() => router.push("/dashboard")} className="h-9 px-4 rounded-[8px] text-[13px] font-medium bg-white text-ink hover:bg-soft transition-colors shadow-soft">
               Reprendre ma session
             </button>
           )}
@@ -49,7 +49,7 @@ export default function Login() {
 
         <main className="flex-1 flex items-center py-10">
           <form onSubmit={submit} noValidate
-            className="fade w-full max-w-[380px] bg-white text-ink rounded-[18px] p-8 flex flex-col gap-5 shadow-[0_24px_60px_rgba(0,0,0,.25)]">
+            className="fade w-full max-w-[380px] bg-white text-ink rounded-[12px] p-8 flex flex-col gap-5 shadow-[0_24px_60px_rgba(0,0,0,.25)]">
             <LogoMark size={30} />
             <div className="flex flex-col gap-1.5">
               <h1 className="text-[24px] font-semibold tracking-[-0.02em]">Connexion</h1>

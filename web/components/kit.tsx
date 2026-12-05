@@ -47,6 +47,9 @@ const P: Record<string, ReactNode> = {
   arrowright: <path d="M5 12h14m-6-6 6 6-6 6" />,
   info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></>,
   phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z" />,
+  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />,
+  home: <><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15V15h-6v5.5H5.5A1.5 1.5 0 0 1 4 19z" /></>,
+  enter: <path d="M20 5v7a3 3 0 0 1-3 3H5m4-4-4 4 4 4" />,
   history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 7.5V12l3 2" /></>,
 };
 export type IconName = keyof typeof P;
@@ -80,7 +83,7 @@ export const Btn = ({ children, kind = "white", onClick, icon, className = "", d
   children?: ReactNode; kind?: BtnKind; onClick?: () => void; icon?: IconName; className?: string; disabled?: boolean; type?: "button" | "submit"; size?: "sm" | "md" | "lg";
 }) => (
   <button type={type} onClick={onClick} disabled={disabled}
-    className={`inline-flex items-center justify-center gap-2 rounded-[10px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none ${size === "sm" ? "h-8 px-3 text-[12px]" : size === "lg" ? "h-12 px-6 text-[14px]" : "h-10 px-4 text-[13px]"} ${BTN[kind]} ${className}`}>
+    className={`inline-flex items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[.98] disabled:opacity-40 disabled:pointer-events-none ${size === "sm" ? "h-8 px-3 text-[12px]" : size === "lg" ? "h-12 px-6 text-[14px]" : "h-10 px-4 text-[13px]"} ${BTN[kind]} ${className}`}>
     {icon && <Icon name={icon} size={size === "sm" ? 14 : 16} />}
     {children}
   </button>
@@ -91,7 +94,7 @@ export const IconBtn = ({ icon, onClick, active = false, label, className = "", 
 }) => (
   <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={active}
     style={{ width: size, height: size }}
-    className={`grid place-items-center rounded-full transition-all duration-150 active:scale-95 ${active ? "bg-black text-white" : "bg-white text-ink2 border border-line hover:border-line2 hover:text-ink"} ${className}`}>
+    className={`grid place-items-center rounded-[8px] transition-all duration-150 active:scale-95 ${active ? "bg-black text-white" : "bg-white text-ink2 border border-line hover:border-line2 hover:text-ink"} ${className}`}>
     <Icon name={icon} size={16} className={spin ? "spin" : ""} />
   </button>
 );
@@ -111,7 +114,7 @@ const CHIP: Record<Tone, string> = {
   white: "bg-white text-ink border border-line",
 };
 export const Chip = ({ tone, children, size = "md", className = "" }: { tone: Tone; children: ReactNode; size?: "sm" | "md" | "lg"; className?: string }) => (
-  <span className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium whitespace-nowrap ${size === "lg" ? "h-8 px-3 text-[14px]" : size === "sm" ? "h-5 px-1.5 text-[10.5px]" : "h-6 px-2.5 text-[12px]"} ${CHIP[tone]} ${className}`}>{children}</span>
+  <span className={`inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap ${size === "lg" ? "h-8 px-3 text-[14px]" : size === "sm" ? "h-5 px-1.5 text-[10.5px]" : "h-6 px-2.5 text-[12px]"} ${CHIP[tone]} ${className}`}>{children}</span>
 );
 
 /* ============ Popover ============ */
@@ -135,11 +138,11 @@ export function Menu({ trigger, items, align = "left", width = 220, header }: { 
     <div ref={ref} className="relative">
       {trigger(open, () => setOpen((o) => !o))}
       {open && (
-        <div className={`pop absolute top-[calc(100%+6px)] z-50 bg-white rounded-[12px] shadow-pop border border-line p-1.5 ${align === "right" ? "right-0" : "left-0"}`} style={{ width }} role="menu">
+        <div className={`pop absolute top-[calc(100%+6px)] z-50 bg-white rounded-[10px] shadow-pop border border-line p-1 ${align === "right" ? "right-0" : "left-0"}`} style={{ width }} role="menu">
           {header}
           {items.map((it) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
-              className={`w-full flex items-center gap-2.5 h-9 px-2.5 rounded-[8px] text-left text-[13px] hover:bg-soft transition-colors ${it.danger ? "text-[#B23B3B]" : "text-ink"}`}>
+              className={`w-full flex items-center gap-2.5 h-8 px-2.5 rounded-[6px] text-left text-[13px] hover:bg-soft transition-colors ${it.danger ? "text-[#B23B3B]" : "text-ink"}`}>
               {it.icon && <Icon name={it.icon} size={15} className="text-muted" />}
               <span className="flex-1">{it.label}</span>
               {it.hint && <span className="text-[11px] text-muted">{it.hint}</span>}
@@ -154,7 +157,7 @@ export function Menu({ trigger, items, align = "left", width = 220, header }: { 
 /** Bouton pilule blanc avec chevron (barre de navigation). */
 export const NavPill = ({ label, open, onClick, active = false }: { label: string; open: boolean; onClick: () => void; active?: boolean }) => (
   <button type="button" onClick={onClick} aria-expanded={open}
-    className={`h-10 pl-4 pr-3 rounded-[10px] border inline-flex items-center gap-2 text-[13px] transition-colors ${open || active ? "bg-white border-line2 text-ink" : "bg-white border-line text-ink2 hover:border-line2 hover:text-ink"}`}>
+    className={`h-10 pl-4 pr-3 rounded-[8px] border inline-flex items-center gap-2 text-[13px] transition-colors ${open || active ? "bg-white border-line2 text-ink" : "bg-white border-line text-ink2 hover:border-line2 hover:text-ink"}`}>
     {label}<Icon name="chevron" size={14} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
   </button>
 );
@@ -169,16 +172,16 @@ export function Select<T extends string>({ label, value, options, onChange, clas
   return (
     <div ref={ref} className={`relative ${className}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} style={{ minWidth }}
-        className={`w-full h-10 pl-3.5 pr-2.5 rounded-[10px] bg-white border inline-flex items-center gap-2 text-[12.5px] transition-colors ${open ? "border-line2" : "border-line hover:border-line2"}`}>
+        className={`w-full h-10 pl-3.5 pr-2.5 rounded-[8px] bg-white border inline-flex items-center gap-2 text-[12.5px] transition-colors ${open ? "border-line2" : "border-line hover:border-line2"}`}>
         {label && <span className="text-muted">{label}</span>}
         <span className="flex-1 text-left text-ink truncate">{render ? render(value) : cur?.label}</span>
         <Icon name="chevron" size={14} className={`text-ink2 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div className="pop absolute top-[calc(100%+6px)] left-0 z-50 min-w-full bg-white rounded-[12px] shadow-pop border border-line p-1.5 max-h-[280px] overflow-auto" role="listbox">
+        <div className="pop absolute top-[calc(100%+6px)] left-0 z-50 min-w-full bg-white rounded-[10px] shadow-pop border border-line p-1 max-h-[280px] overflow-auto" role="listbox">
           {options.map((o) => (
             <button key={o.value} role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); setOpen(false); }}
-              className={`w-full flex items-center gap-2 h-9 px-2.5 rounded-[8px] text-left text-[13px] whitespace-nowrap transition-colors ${o.value === value ? "bg-soft text-ink" : "text-ink2 hover:bg-soft"}`}>
+              className={`w-full flex items-center gap-2 h-8 px-2.5 rounded-[6px] text-left text-[13px] whitespace-nowrap transition-colors ${o.value === value ? "bg-soft text-ink" : "text-ink2 hover:bg-soft"}`}>
               <span className="flex-1">{o.label}</span>
               {o.value === value && <Icon name="check" size={14} />}
             </button>
@@ -193,7 +196,7 @@ export function Select<T extends string>({ label, value, options, onChange, clas
 export const Field = ({ label, value, onChange, type = "text", placeholder, suffix, icon, autoFocus, name, className = "" }: {
   label: string; value: string | number; onChange: (v: string) => void; type?: string; placeholder?: string; suffix?: string; icon?: IconName; autoFocus?: boolean; name?: string; className?: string;
 }) => (
-  <label className={`group h-11 px-3.5 rounded-[10px] bg-white border border-line hover:border-line2 focus-within:border-ink focus-within:ring-4 focus-within:ring-black/[.04] flex items-center gap-3 transition-all ${className}`}>
+  <label className={`group h-11 px-3.5 rounded-[8px] bg-white border border-line hover:border-line2 focus-within:border-ink focus-within:ring-4 focus-within:ring-black/[.04] flex items-center gap-3 transition-all ${className}`}>
     {icon && <Icon name={icon} size={15} className="text-muted" />}
     <span className="text-muted text-[12.5px] whitespace-nowrap">{label}</span>
     <input name={name} type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)}
@@ -229,9 +232,9 @@ export function PillTabs<T extends string>({ tabs, value, onChange }: { tabs: { 
     <div className="flex flex-wrap gap-1.5" role="tablist">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={t.value === value} onClick={() => onChange(t.value)}
-          className={`h-10 px-4 rounded-[10px] text-[13px] inline-flex items-center gap-2 transition-all duration-150 ${t.value === value ? "bg-black text-white" : "bg-white/70 text-ink2 border border-line hover:bg-white hover:text-ink"}`}>
+          className={`h-10 px-4 rounded-[8px] text-[13px] inline-flex items-center gap-2 transition-all duration-150 ${t.value === value ? "bg-black text-white" : "bg-white/70 text-ink2 border border-line hover:bg-white hover:text-ink"}`}>
           {t.label}
-          {t.count !== undefined && t.count > 0 && <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] grid place-items-center ${t.value === value ? "bg-white/20" : "bg-soft"}`}>{t.count}</span>}
+          {t.count !== undefined && t.count > 0 && <span className={`min-w-5 h-5 px-1.5 rounded-[6px] text-[11px] grid place-items-center ${t.value === value ? "bg-white/20" : "bg-soft"}`}>{t.count}</span>}
         </button>
       ))}
     </div>
