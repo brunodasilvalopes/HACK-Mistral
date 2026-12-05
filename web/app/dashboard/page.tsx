@@ -9,9 +9,9 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 
 /* ---------- palette ---------- */
 const C = {
-  bg: "#F7F7F5", soft: "#F5F5F3", line: "#E8E8E5", ink: "#111111", ink2: "#444444", muted: "#8A8A86",
-  brand: "#111111", brandSoft: "#F1F1EF", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
-  ok: "#111111", okSoft: "#F1F1EF", neg: "#111111", lime: "#C6F25B",
+  bg: "#F6F5F2", soft: "#F4F3EF", line: "#E9E7E2", ink: "#23221F", ink2: "#55534E", muted: "#8E8B84",
+  brand: "#23221F", brandSoft: "#F1EFEA", sun: "#F0A35E", sunSoft: "#FFF4EA", heat: "#E4723A", heatSoft: "#FCEDE3",
+  ok: "#23221F", okSoft: "#F1EFEA", neg: "#C2452D", lime: "#C6F25B",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
 const DATA_SQL = "SELECT toString(day) AS obs_day, round(temp_mean_c, 2) AS obs_c FROM amont.river_temp_daily FINAL WHERE plant = {plant:String} AND day < {as_of:Date} ORDER BY day DESC LIMIT 7";
@@ -239,7 +239,7 @@ export default function Dashboard() {
                 <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#E8E8E5", background: calm ? C.soft : "linear-gradient(135deg,#FAFAF8,#FFFFFF 60%)", animationDelay: "40ms" }}>
                   <div className="flex flex-col gap-3">
                     <span className="inline-flex items-center gap-2 self-start h-7 px-2.5 rounded-[7px] text-[12.5px] font-medium" style={calm ? { background: C.okSoft, color: C.ok } : { background: C.heatSoft, color: C.heat }}>
-                      <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: calm ? C.ok : C.heat }} />{!calm && <span className="absolute inset-0 rounded-full ping" style={{ background: C.heat }} />}</span>
+                      <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: calm ? C.ok : C.heat }} /></span>
                       {calm ? "Pas de hausse prévue" : `Hausse prévue dans ${peakIdx + 1} jour${peakIdx ? "s" : ""}`}
                     </span>
                     <h2 className="text-[26px] md:text-[30px] font-semibold tracking-[-0.025em] leading-tight">
@@ -336,7 +336,7 @@ export default function Dashboard() {
                   </div>
                   <div className="rounded-[14px] overflow-hidden flex flex-col min-h-[360px]" style={{ background: "#141413" }}>
                     <div className="px-5 py-3.5 flex items-center justify-between text-[13px] border-b border-white/10 text-white/80">
-                      <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: analysing ? "#FFFFFF" : logs.length ? C.lime : "#6B6A66" }} />{analysing ? "Analyse en cours…" : logs.length ? `Terminé · ${lastRun}` : "En attente"}</span>
+                      <span className="flex items-center gap-2">{analysing ? "Analyse en cours…" : logs.length ? `Terminé · ${lastRun}` : "En attente"}</span>
                       <span className="font-mono text-[12px] text-white/45">bin/amont ask --as-of {date}</span>
                     </div>
                     <div className="flex-1 p-5 font-mono text-[12.5px] leading-relaxed flex flex-col gap-2.5 overflow-y-auto">
@@ -561,37 +561,37 @@ function PriceGlass({ days, sel, onSel, contract, headline }: {
     return `linear-gradient(90deg, ${stops})`;
   };
   return (
-    <div className="relative rounded-[34px] overflow-hidden select-none">
+    <div className="relative rounded-[22px] overflow-hidden select-none">
       <img src="/login.jpg" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110" style={{ filter: "blur(18px) saturate(.8)" }} />
       <div className="absolute inset-0" style={{ background: "rgba(150,160,158,.55)" }} />
-      <div className="relative px-6 md:px-10 pt-8 pb-7 text-white overflow-x-auto">
-        <p className="text-[24px] md:text-[30px] font-medium leading-[1.15] tracking-[-0.015em] max-w-[640px]">
-          {headline[0]} <span className="inline-block size-[22px] md:size-[26px] rounded-full align-[-3px] mx-1" style={{ background: "rgba(235,246,248,.9)" }} /> {headline[1]}
+      <div className="relative px-5 md:px-7 pt-5 pb-4 text-white overflow-x-auto">
+        <p className="text-[17px] md:text-[20px] font-medium leading-[1.2] tracking-[-0.01em]">
+          {headline[0]} <span className="inline-block size-[15px] md:size-[17px] rounded-full align-[-2px] mx-0.5" style={{ background: "rgba(235,246,248,.9)" }} /> {headline[1]}
         </p>
         <div className="min-w-[620px]">
-          <div className="h-px bg-white/35 mt-7" />
-          <div className="relative grid mt-5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          <div className="h-px bg-white/35 mt-4" />
+          <div className="relative grid mt-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
             {days.map((d, i) => (
-              <button key={d.date} onClick={() => onSel(i)} className="h-9 flex items-end justify-center tabular transition-all"
-                style={{ fontSize: i === sel ? 26 : 15, fontWeight: i === sel ? 500 : 400, opacity: i === sel ? 1 : 0.72 }}>
-                {d.price}<span style={{ fontSize: i === sel ? 15 : 11, marginLeft: 2 }}>€</span>
+              <button key={d.date} onClick={() => onSel(i)} className="h-7 flex items-end justify-center tabular transition-all"
+                style={{ fontSize: i === sel ? 20 : 13, fontWeight: i === sel ? 500 : 400, opacity: i === sel ? 1 : 0.72 }}>
+                {d.price}<span style={{ fontSize: i === sel ? 12 : 10, marginLeft: 2 }}>€</span>
               </button>
             ))}
           </div>
-          <div className="relative h-[120px] mt-1">
-            {sel > 0 && <div className="absolute top-1/2 -translate-y-1/2 h-[64px] rounded-full transition-all duration-500" style={{ left: 0, width: `calc(${x(sel)}% - 14px)`, background: seg(0, sel), filter: "blur(10px)" }} />}
-            <div className="absolute top-1/2 -translate-y-1/2 h-[64px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% + 14px)`, right: 0, background: seg(sel, n), filter: "blur(10px)" }} />
-            <div className="absolute top-1/2 -translate-y-1/2 size-[44px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% - 22px)`, background: `radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 70%)`, filter: "blur(4px)" }} />
+          <div className="relative h-[70px]">
+            {sel > 0 && <div className="absolute top-1/2 -translate-y-1/2 h-[36px] rounded-full transition-all duration-500" style={{ left: 0, width: `calc(${x(sel)}% - 10px)`, background: seg(0, sel), filter: "blur(7px)" }} />}
+            <div className="absolute top-1/2 -translate-y-1/2 h-[36px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% + 10px)`, right: 0, background: seg(sel, n), filter: "blur(7px)" }} />
+            <div className="absolute top-1/2 -translate-y-1/2 size-[28px] rounded-full transition-all duration-500" style={{ left: `calc(${x(sel)}% - 14px)`, background: `radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 70%)`, filter: "blur(4px)" }} />
             <div className="absolute top-2 bottom-2 w-px bg-white/55 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
-            <div className="absolute top-1/2 h-px w-10 -translate-x-1/2 bg-white/45 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
+            <div className="absolute top-1/2 h-px w-7 -translate-x-1/2 bg-white/45 transition-all duration-500" style={{ left: `${x(sel)}%` }} />
             <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
               {days.map((d, i) => <button key={d.date} onClick={() => onSel(i)} aria-label={`${d.date} · ${d.price} €/MWh`} className="h-full" />)}
             </div>
           </div>
           <div className="h-px bg-white/35" />
-          <div className="grid mt-5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          <div className="grid mt-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
             {days.map((d, i) => (
-              <button key={d.date} onClick={() => onSel(i)} className="text-center text-[15px] transition-opacity" style={{ opacity: i === sel ? 1 : 0.72, fontWeight: i === sel ? 500 : 400 }}>
+              <button key={d.date} onClick={() => onSel(i)} className="text-center text-[12.5px] transition-opacity" style={{ opacity: i === sel ? 1 : 0.72, fontWeight: i === sel ? 500 : 400 }}>
                 {shortDay(d.date)} {new Date(d.date + "T12:00:00").getDate()}
               </button>
             ))}
