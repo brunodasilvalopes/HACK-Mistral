@@ -104,7 +104,7 @@ export default function EnergyMap({ sites, day, focus, onFocus, client, sent, pr
               <text x={r.x - 8} y={r.y - 2} style={{ font: "600 11.5px Inter, sans-serif", fill: INK }}>{s.river}</text>
               <text x={r.x - 8} y={r.y + 11} style={{ font: "500 10px Inter, sans-serif", fill: "#8C8F96" }}>{(s.days[day]?.q50 ?? s.temp_now).toFixed(1).replace(".", ",")} °C</text>
             </g>
-            <g className="rise cursor-pointer" style={D(i + 2)} onClick={() => onFocus(s.site)}>
+            <g className="rise cursor-pointer" style={D(i + 2)} onClick={() => onFocus(s.site)} data-zone={`plant-${s.site}`}>
               {alert && <rect x={p.x - p.w / 2 - 6} y={p.y - p.h / 2 - 6} width={p.w + 12} height={p.h + 12} rx="12" fill="none" stroke={ALERT} strokeOpacity=".35" className="ping-svg" />}
               <rect x={p.x - p.w / 2} y={p.y - p.h / 2} width={p.w} height={p.h} rx="8" fill="#fff" stroke={on ? INK : "#E4E5E8"} strokeWidth={on ? 1.6 : 1} style={{ transition: "stroke .3s" }} />
               <rect x={p.x - p.w / 2 + 12} y={p.y - 9} width="18" height="18" rx="4" fill={alert ? ALERT : unsure ? INK : "#E6E6E8"} style={{ transition: "fill .5s" }} />
@@ -118,8 +118,8 @@ export default function EnergyMap({ sites, day, focus, onFocus, client, sent, pr
       })}
 
       <Box n={grid} delay={D(7)} title="Réseau RTE" sub="prix de gros France" />
-      <Box n={supplier} delay={D(8)} title={client.supplier} sub={`contrat ${client.contract_price} €/MWh`} tag={sent.has("fournisseur") ? "prix bloqué" : undefined} />
-      <Box n={market} delay={D(9)} title="Marché spot" sub={`${price} €/MWh attendu`} warn={hot} />
+      <Box n={supplier} zone="supplier" delay={D(8)} title={client.supplier} sub={`contrat ${client.contract_price} €/MWh`} tag={sent.has("fournisseur") ? "prix bloqué" : undefined} />
+      <Box n={market} zone="market" delay={D(9)} title="Marché spot" sub={`${price} €/MWh attendu`} warn={hot} />
       <Box n={agg} delay={D(10)} title="Agrégateur" sub={client.has_aggregator ? "effacement possible" : "non configuré"} small tag={sent.has("agregateur") ? "offre envoyée" : undefined} />
       <Box n={infra} delay={D(10)} title="Équipe infra" sub="calculs décalables" small tag={sent.has("infra") ? "planning reçu" : undefined} />
 
@@ -135,9 +135,9 @@ export default function EnergyMap({ sites, day, focus, onFocus, client, sent, pr
   );
 }
 
-function Box({ n, title, sub, delay, warn = false, small = false, tag }: { n: N; title: string; sub: string; delay: React.CSSProperties; warn?: boolean; small?: boolean; tag?: string }) {
+function Box({ n, title, sub, delay, warn = false, small = false, tag, zone }: { zone?: string; n: N; title: string; sub: string; delay: React.CSSProperties; warn?: boolean; small?: boolean; tag?: string }) {
   return (
-    <g className="rise" style={delay}>
+    <g className="rise" style={delay} data-zone={zone}>
       <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx="8" fill="#fff" stroke={warn ? ALERT : "#E4E5E8"} strokeWidth={warn ? 1.5 : 1} style={{ transition: "stroke .5s" }} />
       <text x={n.x - n.w / 2 + 14} y={n.y - (small ? 2 : 3)} style={{ font: `600 ${small ? 11.5 : 12.5}px Inter, sans-serif`, fill: INK }}>{title}</text>
       <text x={n.x - n.w / 2 + 14} y={n.y + (small ? 11 : 13)} style={{ font: "500 10px Inter, sans-serif", fill: warn ? ALERT : "#8C8F96", transition: "fill .5s" }}>{sub}</text>

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import EnergyMap from "@/components/EnergyMap";
+import Agent, { Spotlight, type Step } from "@/components/Agent";
 import { CountUp, Icon, LogoMark, Menu } from "@/components/kit";
 import { getRun, isLive, saveDecision, saveOutbox } from "@/lib/api";
 import type { Action, Client, Decision, OutboxItem, Run, Site } from "@/lib/types";
@@ -11,6 +12,7 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 const LIME = "#C6F25B";
 const ALERT = "#FF5A1F";
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
+const SUGGEST = ["Pourquoi ce risque ?", "Et si je ne fais rien ?", "Quand exactement ?", "Que font les actions ?", "C'est fiable ?"];
 const BOOT = ["Connexion aux mesures des fleuves", "Récupération de la météo", "Prévision à 10 jours", "Calcul de votre exposition", "Construction de votre réseau"];
 
 export default function Dashboard() {
@@ -36,6 +38,9 @@ export default function Dashboard() {
   const [sending, setSending] = useState(false);
   const [history, setHistory] = useState(false);
   const [alertBox, setAlertBox] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentRun, setAgentRun] = useState(0);
+  const [zone, setZone] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -62,7 +67,7 @@ export default function Dashboard() {
     if (!run) return;
     timers.current.forEach(clearTimeout); timers.current = [];
     const T = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
-    setLive(false); setBoot(0); setDay(0); setPlaying(false); setIntro(false); setAlertBox(false);
+    setLive(false); setBoot(0); setDay(0); setPlaying(false); setIntro(false); setAlertBox(false); setAgentOpen(false); setZone(null);
     BOOT.forEach((_, i) => T(260 + i * 300, () => setBoot(i + 1)));
     T(260 + BOOT.length * 300 + 200, () => setLive(true));
     T(260 + BOOT.length * 300 + 2000, () => { setIntro(true); setStopAt(-1); setPlaying(true); });
@@ -75,7 +80,7 @@ export default function Dashboard() {
     const goal = stopAt < 0 ? (sites[0]?.status === "calme" ? 9 : target) : stopAt;
     if (day >= goal) {
       setPlaying(false);
-      if (intro) { setIntro(false); if (sites[0]?.status !== "calme") setAlertBox(true); }
+      if (intro) { setIntro(false); setAgentOpen(true); setAgentRun((k) => k + 1); }
       return;
     }
     const t = setTimeout(() => setDay((x) => x + 1), 520);
@@ -131,6 +136,37 @@ export default function Dashboard() {
   };
   const replay = () => { setBuild((b) => b + 1); };
   const pickDay = (i: number) => { setPlaying(false); setIntro(false); setDay(i); };
+  /* ---------- agent ---------- */
+  const top = sites[0];
+  const topEv = Math.max(0, top.days.findIndex((x) => x.date === top.event.date));
+  const topPeak = Math.max(...top.days.map((x) => x.q50));
+  const peakPrice = Math.round(client.contract_price + 120 * Math.max(...top.days.map((x) => x.p_over)));
+  const others = sites.slice(1);
+  const goTop = (i = topEv) => () => { setFocus(top.site); setPlaying(false); setIntro(false); setDay(i); };
+  const tour: Step[] = top.status === "calme" ? [
+    { text: `Bonne nouvelle : aucune des ${sites.length} centrales que je surveille pour ${client.name} ne risque de s'arrêter dans les 10 prochains jours.`, zone: "map" },
+    { text: `Le prix de l'électricité devrait rester proche de votre contrat (${client.contract_price} €/MWh). Vous n'avez rien à faire, je vous préviens si ça change.`, zone: "price" },
+  ] : [
+    { text: `Bonjour. Je surveille ${sites.length} centrales pour ${client.name}. Une seule demande votre attention cette semaine : regardez ${frDateLong(top.event.date)}.`, zone: `day-${topEv}`, enter: goTop() },
+    { text: `Une vague de chaleur arrive. La ${top.river} va passer de ${deg(top.temp_now)} aujourd'hui à ${deg(topPeak)}. Au-dessus de ${top.threshold_c} °C, la loi oblige la centrale à baisser sa production pour ne pas réchauffer le fleuve.`, zone: "water", enter: goTop() },
+    { text: `Conséquence : ${pct(top.event.p_shutdown)} de chances que la centrale de ${top.site} s'arrête ce jour-là. C'est elle qui est en orange sur votre réseau.`, zone: `plant-${top.site}`, enter: goTop() },
+    { text: `Quand une centrale s'arrête, le prix de l'électricité monte pour tout le monde. Sur le marché, on passerait de ${client.contract_price} € à environ ${peakPrice} € le MWh. Vos ${exposed} MW qui ne sont pas à prix fixe paieraient ce prix.`, zone: "price", enter: goTop() },
+    { text: `Si vous ne faites rien, cela vous coûterait environ +${eur(top.cost.without)} cette semaine. Avec le plan, ce serait +${eur(top.cost.with)} : vous économisez ${eur(top.cost.savings)}.`, zone: "cost", enter: goTop() },
+    { text: `J'ai préparé ${top.actions.length} actions : ${top.actions.map((a) => a.title.toLowerCase()).join(", ")}. Les messages sont prêts, rien ne part sans votre accord.`, zone: "plan", enter: goTop() },
+  ];
+  const answer = (raw: string): Step => {
+    const q = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const has = (...w: string[]) => w.some((x) => q.includes(x));
+    if (has("fiable", "confiance", "precis", "sur ?", "erreur")) return { text: `Rejoué sur l'été 2026, j'aurais vu venir 3 arrêts sur 4, en moyenne 4 jours avant l'annonce officielle. La prévision donne une fourchette : ici, la ${top.river} serait entre ${deg(top.days[topEv].q10)} et ${deg(top.days[topEv].q90)} le jour du risque.`, zone: "timeline" };
+    if (has("rien", "ne fais", "attend", "ignore")) return { text: `Sans rien faire, vous paieriez environ +${eur(top.cost.without)} de surcoût, à cause des ${exposed} MW achetés au prix du marché pendant le pic.`, zone: "cost", enter: goTop() };
+    if (has("action", "plan", "faire", "bloquer", "decaler", "effacement")) return { text: top.actions.length ? top.actions.map((a, i) => `${i + 1}. ${a.title} : ${a.type === "clic" ? `vous fixez dès maintenant le prix d'une partie de votre consommation chez ${client.supplier}.` : a.type === "decalage" ? "vos calculs non urgents tournent après le pic, quand l'électricité est moins chère." : "votre agrégateur vend votre baisse de consommation, vous êtes payé pour ça."}`).join(" ") : "Aucune action n'est nécessaire en ce moment.", zone: "plan" };
+    if (has("prix", "marche", "cher", "euro", "€")) return { text: `Le prix monterait jusqu'à environ ${peakPrice} €/MWh au moment du pic, contre ${client.contract_price} € dans votre contrat. ${client.covered_pct} % de votre consommation est protégée, le reste (${exposed} MW) est exposé.`, zone: "market", enter: goTop() };
+    if (has("quand", "jour", "date")) return { text: `Le jour le plus risqué est ${frDateLong(top.event.date)}, dans ${top.event.lead_days} jours, avec ${pct(top.event.p_shutdown)} de risque d'arrêt pour ${top.site}.`, zone: `day-${topEv}`, enter: goTop() };
+    if (has("autre", "bugey", "nogent", "chooz", "golfech", "centrale")) return { text: `${top.site} est la seule centrale à risque. ${others.map((o) => `${o.site.replace("-sur-Seine", "")} : ${pct(o.event.p_shutdown)}`).join(", ")}. Rien à faire pour elles.`, zone: "map" };
+    if (has("pourquoi", "risque", "chaleur", "canicule", "temperature", "eau", "fleuve")) return { text: `La ${top.river} refroidit la centrale de ${top.site}. Avec la chaleur, elle passerait de ${deg(top.temp_now)} à ${deg(topPeak)}. Au-delà de ${top.threshold_c} °C, la centrale doit réduire sa production : c'est ce qui crée le risque.`, zone: "water", enter: goTop() };
+    return { text: "Je peux vous expliquer le risque, le jour le plus critique, l'impact sur le prix, ce que ça vous coûte ou ce que fait chaque action. Que voulez-vous savoir ?" };
+  };
+
 
   return (
     <div className="h-screen flex flex-col bg-[#F4F4F5] text-ink overflow-hidden">
@@ -152,6 +188,9 @@ export default function Dashboard() {
             <input type="date" value={date} min="2026-06-01" max="2026-09-20" aria-label="Date"
               onChange={(e) => { setDate(e.target.value); setDecisions([]); setOutbox([]); setFocus(""); }} className="bg-transparent outline-none tabular" />
           </label>
+          <button onClick={() => { setAgentOpen(true); setAgentRun((k) => k + 1); }} className="h-9 px-3 rounded-[8px] bg-black text-white text-[12.5px] font-medium inline-flex items-center gap-2 hover:bg-[#26272B] transition-colors">
+            <LogoMark size={12} /><span className="hidden sm:inline">Agent</span>
+          </button>
           <button onClick={replay} className="h-9 px-3 rounded-[8px] border border-line text-[12.5px] inline-flex items-center gap-2 hover:border-line2 transition-colors">
             <Icon name="refresh" size={14} /><span className="hidden sm:inline">Rejouer</span>
           </button>
@@ -176,7 +215,7 @@ export default function Dashboard() {
           <div key={build} className="lg:h-full p-3 md:p-4 grid gap-3 md:gap-4 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)_auto]">
             {/* ---------- gauche : indicateurs ---------- */}
             <aside className="flex flex-col gap-3 md:gap-4 min-h-0 order-2 lg:order-none">
-              <Card cls="in-l" delay={1.6} title={`Risque d'arrêt · ${cur.site.replace("-sur-Seine", "")}`} icon="thermo">
+              <Card zone="risk" cls="in-l" delay={1.6} title={`Risque d'arrêt · ${cur.site.replace("-sur-Seine", "")}`} icon="thermo">
                 <div className="flex items-center gap-2.5">
                   {pDay >= 0.6 && <span className="relative size-2.5"><span className="absolute inset-0 rounded-full" style={{ background: ALERT }} /><span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} /></span>}
                   <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular" style={{ color: pDay >= 0.6 ? ALERT : undefined, transition: "color .4s" }}>{Math.round(pDay * 100)} %</span>
@@ -190,12 +229,12 @@ export default function Dashboard() {
                   ))}
                 </div>
               </Card>
-              <Card cls="in-l" delay={1.75} title={`Eau · ${cur.river}`} icon="wave">
+              <Card zone="water" cls="in-l" delay={1.75} title={`Eau · ${cur.river}`} icon="wave">
                 <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular">{deg(d?.q50 ?? cur.temp_now)}</span>
                 <p className="text-[12px] text-muted">seuil légal {cur.threshold_c} °C · aujourd&apos;hui {deg(cur.temp_now)}</p>
                 <Gauge v={d?.q50 ?? cur.temp_now} min={cur.threshold_c - 4} max={cur.threshold_c + 1.5} mark={cur.threshold_c} />
               </Card>
-              <Card cls="in-l" delay={1.9} title="Prix de l'électricité" icon="bolt">
+              <Card zone="price" cls="in-l" delay={1.9} title="Prix de l'électricité" icon="bolt">
                 <span className="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular" style={{ color: price > client.contract_price + 30 ? ALERT : undefined, transition: "color .4s" }}>
                   <CountUp value={price} format={(n) => `${Math.round(n)} €`} />
                 </span>
@@ -206,7 +245,7 @@ export default function Dashboard() {
             </aside>
 
             {/* ---------- centre : carte ---------- */}
-            <section className="in-u card relative overflow-hidden min-h-[420px] order-1 lg:order-none flex flex-col" style={{ animationDelay: ".05s" }}>
+            <section data-zone="map" className="in-u card relative overflow-hidden min-h-[420px] order-1 lg:order-none flex flex-col" style={{ animationDelay: ".05s" }}>
               <div className="absolute left-4 top-3.5 right-4 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none">
                 <div>
                   <h1 className="text-[14px] font-semibold">Réseau énergétique de {client.name}</h1>
@@ -218,14 +257,6 @@ export default function Dashboard() {
                   <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: LIME }} />action envoyée</span>
                 </div>
               </div>
-              {alertBox && !decided && !calm && (
-                <div className="mx-4 mt-14 -mb-8 relative z-10 bg-black text-white rounded-[10px] pl-4 pr-2 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 pop">
-                  <span className="relative size-2 shrink-0"><span className="absolute inset-0 rounded-full" style={{ background: ALERT }} /><span className="absolute inset-0 rounded-full ping" style={{ background: ALERT }} /></span>
-                  <p className="flex-1 min-w-[220px] text-[13px] leading-snug"><span className="font-semibold">Alerte · {cur.site} risque de s&apos;arrêter {frDateLong(cur.event.date)} ({pct(cur.event.p_shutdown)}).</span> <span className="text-white/60">{eur(cur.cost.savings)} en jeu, le plan est prêt.</span></p>
-                  <button onClick={approve} className="h-8 px-3 rounded-[7px] bg-white text-ink text-[12px] font-medium hover:bg-soft transition-colors">Valider le plan</button>
-                  <button onClick={() => setAlertBox(false)} aria-label="Masquer l'alerte" className="size-8 rounded-[7px] grid place-items-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"><Icon name="x" size={13} /></button>
-                </div>
-              )}
               <div className="flex-1 min-h-0 pt-10">
                 <EnergyMap sites={sites} day={day} focus={cur.site} onFocus={(s) => setFocus(s)} client={client} sent={sentTo} price={price} build={build} />
               </div>
@@ -234,7 +265,7 @@ export default function Dashboard() {
 
             {/* ---------- droite : coût + plan ---------- */}
             <aside className="flex flex-col gap-3 md:gap-4 min-h-0 order-3 lg:order-none">
-              <Card cls="in-r" delay={2.05} title="Coût de la semaine" icon="chart">
+              <Card zone="cost" cls="in-r" delay={2.05} title="Coût de la semaine" icon="chart">
                 {calm ? (
                   <p className="text-[13px] text-muted">Aucun surcoût attendu à cause de {cur.site}.</p>
                 ) : (
@@ -252,7 +283,7 @@ export default function Dashboard() {
                 )}
               </Card>
 
-              <Card cls="in-r flex-1 min-h-0" delay={2.2} title="Plan d'action" icon="send" right={!calm && !decided ? <span className="text-[11.5px] text-muted">prêt</span> : undefined}>
+              <Card zone="plan" cls="in-r flex-1 min-h-0" delay={2.2} title="Plan d'action" icon="send" right={!calm && !decided ? <span className="text-[11.5px] text-muted">prêt</span> : undefined}>
                 {calm ? (
                   <p className="text-[13px] text-muted">Rien à faire pour {cur.site}. Votre contrat suffit.</p>
                 ) : decided ? (
@@ -298,7 +329,7 @@ export default function Dashboard() {
             </aside>
 
             {/* ---------- bas : timeline ---------- */}
-            <section className="in-u card lg:col-span-3 px-4 md:px-5 py-3.5 order-4 lg:order-none" style={{ animationDelay: ".8s" }}>
+            <section data-zone="timeline" className="in-u card lg:col-span-3 px-4 md:px-5 py-3.5 order-4 lg:order-none" style={{ animationDelay: ".8s" }}>
               <div className="flex items-center gap-4">
                 <button onClick={() => { if (day >= 9) setDay(0); setAlertBox(false); setIntro(false); setStopAt(9); setPlaying((p) => !p); }} aria-label={playing ? "Pause" : "Lancer la simulation"}
                   className="size-10 rounded-[8px] bg-black text-white grid place-items-center shrink-0 hover:bg-[#26272B] active:scale-95 transition-all">
@@ -313,7 +344,7 @@ export default function Dashboard() {
                   {cur.days.map((x, i) => {
                     const hot = x.p_over >= 0.6, ev = i === evIdx && !calm;
                     return (
-                      <button key={x.date} onClick={() => pickDay(i)} className={`relative h-[58px] rounded-[7px] px-2 py-1.5 flex flex-col justify-between text-left transition-colors ${i <= day ? "bg-soft" : "bg-white hover:bg-[#FAFAFB]"}`}>
+                      <button key={x.date} data-zone={`day-${i}`} onClick={() => pickDay(i)} className={`relative h-[58px] rounded-[7px] px-2 py-1.5 flex flex-col justify-between text-left transition-colors ${i <= day ? "bg-soft" : "bg-white hover:bg-[#FAFAFB]"}`}>
                         <span className="flex justify-between items-center text-[10.5px] text-muted tabular"><span>{frDate(x.date).split(" ").slice(0, 2).join(" ")}</span>{ev && <span className="size-1.5 rounded-full" style={{ background: ALERT }} />}</span>
                         <span className="text-[13px] font-semibold tabular" style={{ color: hot ? ALERT : undefined }}>{Math.round(x.p_over * 100)}%</span>
                         <span className="h-[3px] rounded-[1px] bg-[#E6E6E8] overflow-hidden"><span className="block h-full transition-all duration-500" style={{ width: `${x.p_over * 100}%`, background: hot ? ALERT : "#0E0E10" }} /></span>
@@ -391,6 +422,17 @@ export default function Dashboard() {
         </div>
       )}
 
+      <Spotlight zone={agentOpen ? zone : null} />
+      {agentOpen && live && (
+        <Agent runKey={agentRun} steps={tour} answer={answer} suggestions={SUGGEST} onZone={setZone}
+          onClose={() => setAgentOpen(false)} onValidate={approve} canValidate={!calm && !decided} side={zone === "cost" || zone === "plan" || zone === "map" || zone === "market" ? "left" : "right"} />
+      )}
+      {!agentOpen && live && (
+        <button onClick={() => setAgentOpen(true)} className="pop fixed z-50 right-5 bottom-[104px] h-11 pl-2 pr-4 rounded-[10px] bg-black text-white text-[13px] font-medium inline-flex items-center gap-2.5 shadow-pop hover:bg-[#26272B] transition-colors">
+          <span className="size-7 rounded-full bg-white/10 grid place-items-center"><LogoMark size={12} /></span>Demander à l&apos;agent
+        </button>
+      )}
+
       {toast && (
         <div className="slidein fixed bottom-5 right-5 z-50 max-w-[min(420px,calc(100vw-32px))] bg-black text-white rounded-[10px] pl-4 pr-2 py-2 flex items-center gap-3 shadow-pop" role="status">
           <span className="size-2 rounded-full shrink-0" style={{ background: LIME }} />
@@ -404,9 +446,9 @@ export default function Dashboard() {
 
 const INK_OR = (p: number) => (p >= 0.6 ? ALERT : "#0E0E10");
 
-function Card({ title, icon, children, cls = "", delay = 0, right }: { title: string; icon: Parameters<typeof Icon>[0]["name"]; children: React.ReactNode; cls?: string; delay?: number; right?: React.ReactNode }) {
+function Card({ title, icon, children, cls = "", delay = 0, right, zone }: { zone?: string; title: string; icon: Parameters<typeof Icon>[0]["name"]; children: React.ReactNode; cls?: string; delay?: number; right?: React.ReactNode }) {
   return (
-    <section className={`card p-4 flex flex-col gap-2 min-w-0 ${cls}`} style={{ animationDelay: `${delay - 1.5}s` }}>
+    <section data-zone={zone} className={`card p-4 flex flex-col gap-2 min-w-0 ${cls}`} style={{ animationDelay: `${delay - 1.5}s` }}>
       <div className="flex items-center justify-between gap-2 mb-1">
         <span className="flex items-center gap-2 text-[12px] text-muted min-w-0"><Icon name={icon} size={14} /><span className="truncate">{title}</span></span>
         {right}
