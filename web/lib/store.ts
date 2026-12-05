@@ -1,5 +1,5 @@
 "use client";
-import type { Client } from "./types";
+import { DEFAULT_CLIENT, type Client } from "./types";
 
 // Démo : profil et session gardés dans le navigateur (localStorage). Aucun mot de passe n'est stocké.
 const K_CLIENT = "amont.client.v1";
@@ -11,7 +11,7 @@ const read = <T,>(k: string): T | null => {
   try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : null; } catch { return null; }
 };
 
-export const loadClient = () => read<Client>(K_CLIENT);
+export const loadClient = () => { const c = read<Client>(K_CLIENT); return c ? { ...DEFAULT_CLIENT, ...c } : null; };
 export const saveClient = (c: Client) => localStorage.setItem(K_CLIENT, JSON.stringify(c));
 export const loadSession = () => read<Session>(K_SESSION);
 export const saveSession = (s: Session) => localStorage.setItem(K_SESSION, JSON.stringify(s));

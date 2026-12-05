@@ -4,10 +4,13 @@
 la centrale doit baisser ou couper sa production, et le prix de l'électricité monte. Un data center acheté en
 partie au prix du marché paie ce pic sans l'avoir vu venir.
 
-**L'idée.** Amont prévoit à 10 jours la température du fleuve et la probabilité de dépasser le seuil, traduit ce
+**L'idée.** Amont prévoit jusqu'à 10 jours la température du fleuve (backtest J+1…J+10 ; agents et dashboard J+1…J+7) et la probabilité de dépasser le seuil, traduit ce
 risque en prix et en euros pour le site du client, et prépare trois actions (bloquer le prix chez le fournisseur,
-décaler les calculs, proposer un effacement). **Rien ne part sans validation humaine** : `amont approve` est la
-seule écriture dans `amont.approvals`, et les messages du dashboard partent dans une sandbox.
+décaler les calculs, proposer un effacement). **Rien ne part sans validation humaine** : `agents.approve` (CLI
+`amont approve` ou bouton *Valider* via `POST /decision`, sur un run stocké au statut `proposal`) est la seule
+écriture dans `amont.approvals`, et les messages du dashboard partent dans une sandbox (`sandbox/outbox.jsonl`).
+La probabilité affichée en mode branché porte sur le **seuil proxy 25 °C** (station amont) ; le seuil
+réglementaire aval de Golfech est 28 °C (voir « Ce qui est mesuré »).
 
 ## Architecture
 

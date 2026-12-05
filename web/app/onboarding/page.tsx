@@ -32,6 +32,7 @@ export default function Onboarding() {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const problem = !c.name.trim() ? "Donnez un nom à votre site." : !(c.mw > 0) ? "Indiquez la consommation en MW."
+      : !(c.contract_price > 0) ? "Indiquez le prix du contrat (€/MWh)."
       : !isMail(c.supplier_email) ? "E-mail du fournisseur invalide." : !isMail(c.infra_email) ? "E-mail de l'équipe infra invalide."
       : c.has_aggregator && !isMail(c.aggregator_email) ? "E-mail de l'agrégateur invalide." : "";
     if (problem) return setErr(problem);

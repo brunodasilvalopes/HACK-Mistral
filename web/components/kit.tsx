@@ -131,14 +131,14 @@ export function useOutside<T extends HTMLElement>(open: boolean, close: () => vo
 }
 
 export type MenuItem = { label: string; icon?: IconName; onClick: () => void; hint?: string; danger?: boolean };
-export function Menu({ trigger, items, align = "left", width = 220, header }: { trigger: (open: boolean, toggle: () => void) => ReactNode; items: MenuItem[]; align?: "left" | "right"; width?: number; header?: ReactNode }) {
+export function Menu({ trigger, items, align = "left", width = 220, header, up = false }: { trigger: (open: boolean, toggle: () => void) => ReactNode; items: MenuItem[]; align?: "left" | "right"; width?: number; header?: ReactNode; up?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside<HTMLDivElement>(open, () => setOpen(false));
   return (
     <div ref={ref} className="relative">
       {trigger(open, () => setOpen((o) => !o))}
       {open && (
-        <div className={`pop absolute top-[calc(100%+6px)] z-50 bg-white rounded-[10px] shadow-pop border border-line p-1 ${align === "right" ? "right-0" : "left-0"}`} style={{ width }} role="menu">
+        <div className={`pop absolute ${up ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"} z-50 bg-white rounded-[10px] shadow-pop border border-line p-1 ${align === "right" ? "right-0" : "left-0"}`} style={{ width }} role="menu">
           {header}
           {items.map((it) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}

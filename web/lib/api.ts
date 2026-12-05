@@ -16,8 +16,9 @@ export async function getRun(date: string, client: Client): Promise<Run> {
       body: JSON.stringify({ date, client }),
     });
     if (!r.ok) throw new Error(`Back : ${r.status}`);
+    const j = await r.json();
     offline = false;
-    return r.json();
+    return j;
   } catch {
     // back-end injoignable : on reste utilisable sur les données simulées, et l'en-tête le dit
     offline = true;
@@ -25,13 +26,13 @@ export async function getRun(date: string, client: Client): Promise<Run> {
   }
 }
 
-/** POST {API}/decision -> INSERT ClickHouse decisions */
+/** POST {API}/decision -> agents.approve (amont.approvals), seulement pour un run stocké en proposal */
 export async function saveDecision(d: Decision) {
   if (!API) return;
   await fetch(`${API}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
 }
 
-/** POST {API}/outbox -> INSERT ClickHouse outbox (sandbox : rien ne part pour de vrai) */
+/** POST {API}/outbox -> sandbox/outbox.jsonl côté back : rien ne part pour de vrai */
 export async function saveOutbox(o: OutboxItem) {
   if (!API) return;
   await fetch(`${API}/outbox`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) }).catch(() => {});

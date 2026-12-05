@@ -18,7 +18,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from amont import agents, ch, mistral
-from amont.tracing import get_tracer
+from amont.tracing import get_tracer, redact
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLANTS = {"golfech": {"site": "Golfech", "river": "Garonne", "lat": 44.106, "lon": 0.845}}
@@ -34,17 +34,21 @@ def _history(plant, as_of, n=14):
     return [{"date": r["day"], "temp_c": round(float(r["temp_mean_c"]), 2)} for r in rows[-n:]]
 
 
-def _site(out, client, as_of, fixture, latency, url):
+def _site(out, client, as_of, fixture, latency, url, llm_on=False):
     p, verdict, plant = out["payload"], out["verdict"], out["plant"]
     meta = PLANTS.get(plant, {"site": plant.title(), "river": "—", "lat": 0, "lon": 0})
     thr = float(p["thresholds"]["proxy_c"]) if p else 25.0
     days = [{"date": h["target_date"], "q10": h["q10"], "q50": h["q50"], "q90": h["q90"], "p_over": h["p_proxy"]}
             for h in (p["horizons"] if p else [])]
     hist = _history(plant, as_of)
-    ev = max(days, key=lambda d: d["p_over"]) if days else {"date": as_of, "p_over": 0.0}
+    okset = set(verdict.get("ok_horizons", []))
+    adm = [(h["horizon"], d) for h, d in zip(p["horizons"] if p else [], days) if h["horizon"] in okset]
+    lead, ev = max(adm, key=lambda x: x[1]["p_over"]) if adm else (0, {"date": as_of, "p_over": 0.0})
     pmax = ev["p_over"]
-    status = "alerte" if pmax >= 0.6 else "incertain" if (pmax >= 0.4 or verdict["status"] == "needs_human") else "calme"
-    lead = days.index(ev) + 1 if days else 0
+    if verdict["status"] != "proposal":
+        status = "incertain"
+    else:
+        status = "alerte" if pmax >= 0.6 else "incertain" if pmax >= 0.4 else "calme"
     # scénario en euros (même règle que le front) : exposition × heures × surprix × probabilité
     exposed = client.get("mw", 50) * (1 - client.get("covered_pct", 60) / 100.0)
     hours = 24 * max(1, sum(1 for d in days if d["q50"] > thr))
@@ -54,7 +58,7 @@ def _site(out, client, as_of, fixture, latency, url):
     sav = max(without - withp, 0)
     k = lambda x: round(x / 1000.0) * 1000
     price = client.get("contract_price", 75)
-    actions = [] if status == "calme" else [
+    actions = [] if (status == "calme" or verdict["status"] != "proposal") else [
         {"type": "clic", "to": "fournisseur", "title": "Bloquer le prix",
          "text": "Bonjour, nous souhaitons cliquer %d MW sur la période du %s, prix maximum %d €/MWh. Merci de nous "
                  "confirmer l'exécution." % (clic, ev["date"], price + 15)},
@@ -67,9 +71,9 @@ def _site(out, client, as_of, fixture, latency, url):
     blocked = [r["horizon"] for r in verdict.get("per_horizon", []) if not r["ok"]]
     plan = next((json.loads(o["output"]) for o in out["outputs"] if o["agent"] == "orchestrator"), {})
     ag = [
-        {"name": "orchestrator", "status": "ok", "message": "Mistral Large 4 · plan : data → forecast → critic → writer · "
+        {"name": "orchestrator", "status": "ok", "message": ("Mistral Large 4" if llm_on else "gabarit (Mistral absent)") + " · plan : data → forecast → critic → writer · "
                                                            "centrale %s · J+1…J+7" % (plan.get("plant") or plant)},
-        {"name": "data", "status": "ok", "message": "SQL lecture seule (readonly=1) · %s" % agents.DATA_SQL},
+        {"name": "data", "status": "ok", "message": ("non exécuté (mode fixture) · " if fixture else "SQL lecture seule (readonly=1) · ") + agents.DATA_SQL},
         {"name": "forecast", "status": "ok" if p else "blocked",
          "message": ("Timestral-%s · run %s · amont.forecasts (created_at, model_size) · P(T > %.0f °C) max %d %%"
                      % (p["model_size"], p["run_id"], thr, round(pmax * 100))) if p else "aucune prévision stockée"},
@@ -101,6 +105,7 @@ def run(body):
     if not ch.available():
         with open(os.path.join(ROOT, "tests", "fixtures", "payload_2023-08-20.json"), encoding="utf-8") as f:
             fixture = json.load(f)
+        as_of = fixture["as_of"]
     llm = mistral.chat if mistral.available() else None
     spent = 0.0
     if fixture is None:
@@ -110,12 +115,14 @@ def run(body):
     t0 = time.time()
     out = agents.ask("Quel risque pour Golfech la semaine prochaine ?", as_of, ch, tracer, llm=llm,
                      known_plants=("golfech",), spent_before=spent, fixture_payload=fixture)
+    if out["payload"] is None:
+        raise LookupError("aucune prévision Timestral stockée pour %s au %s" % (out["plant"], as_of))
     if fixture is None:
         ch.insert_rows("amont.agent_outputs", out["outputs"])
         ch.insert_rows("amont.runs", [out["run_row"]])
         LAST_RUN[PLANTS.get(out["plant"], {}).get("site", out["plant"])] = out["run_id"]
     tracer.flush()
-    site = _site(out, client, as_of, fixture is not None, time.time() - t0, tracer.url())
+    site = _site(out, client, as_of, fixture is not None, time.time() - t0, tracer.url(), llm_on=llm is not None)
     return {"sites": [site]}
 
 
@@ -140,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", os.environ.get("AMONT_WEB_ORIGIN", "http://localhost:3000"))
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", str(len(data)))
@@ -148,7 +155,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_OPTIONS(self):
-        self._send(204, {})
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", os.environ.get("AMONT_WEB_ORIGIN", "http://localhost:3000"))
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.end_headers()
 
     def do_GET(self):
         if self.path == "/health":
@@ -157,15 +168,17 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "inconnu"})
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._send(415, {"error": "JSON attendu"})
         try:
+            n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             route = {"/run": run, "/decision": decision, "/outbox": outbox}.get(self.path)
             if not route:
                 return self._send(404, {"error": "inconnu"})
             self._send(200, route(body))
         except Exception as exc:  # renvoyé au front, jamais de secret dans le message
-            self._send(500, {"error": "%s: %s" % (type(exc).__name__, exc)})
+            self._send(500, {"error": redact("%s: %s" % (type(exc).__name__, exc))})
 
 
 def serve(port=8000, host="127.0.0.1"):

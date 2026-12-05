@@ -56,7 +56,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!client) return;
     let ok = true;
-    getRun(date, client).then((r) => { if (ok) { setRun(r); setError(""); } }).catch((e) => setError(String(e)));
+    getRun(date, client).then((r) => { if (ok) { if (!r.sites[0]?.days?.length) { setError("Aucune prévision pour cette date"); return; } setRun(r); setError(""); } }).catch((e) => setError(String(e)));
     return () => { ok = false; };
   }, [date, client]);
 
@@ -88,7 +88,7 @@ export default function Dashboard() {
   const peak = priceDays[peakIdx];
   const expensive = priceDays.map((d, i) => ({ ...d, i })).filter((d) => d.lvl === 2);
   const firstExp = expensive[0], lastExp = expensive[expensive.length - 1];
-  const day = sel ?? peakIdx;
+  const day = Math.min(sel ?? peakIdx, Math.min(range, nDays) - 1);
   const pd = priceDays[day];
   const ratio = peak.price / client.contract_price;
   const exposed = Math.round(client.mw * (1 - client.covered_pct / 100));
@@ -146,6 +146,7 @@ export default function Dashboard() {
     if (isLive()) {
       try {
         const r = await getRun(date, client);
+        if (!r.sites[0]?.days?.length) { setError("Aucune prévision pour cette date"); setAnalysing(false); return; }
         setRun(r);
         const s = [...r.sites].sort((a, b) => b.event.p_shutdown - a.event.p_shutdown)[0];
         lines = [...s.agents.map((a) => ({ t: "", who: a.name.toLowerCase(), text: a.message, ok: a.status === "ok" })),
@@ -191,7 +192,7 @@ export default function Dashboard() {
           ))}
         </nav>
         <div className="p-3">
-          <Menu align="left" width={230}
+          <Menu up align="left" width={230}
             header={<div className="px-2.5 pt-1.5 pb-2.5 border-b mb-1" style={{ borderColor: C.line }}><p className="text-[13px] font-medium truncate">{session.email}</p><p className="text-[12px]" style={{ color: C.muted }}>{client.name} · {client.mw} MW</p></div>}
             items={[{ label: "Mon site", icon: "settings", onClick: () => router.push("/onboarding") }, { label: "Se déconnecter", icon: "logout", onClick: () => { signOut(); router.push("/"); }, danger: true }]}
             trigger={(o, t) => (
@@ -224,7 +225,7 @@ export default function Dashboard() {
                 <label className="h-10 pl-3.5 pr-2 rounded-[10px] border flex items-center gap-2 text-[13px]" style={{ borderColor: C.line }}>
                   <span style={{ color: C.muted }}>Date</span>
                   <input type="date" value={date} min="2022-06-01" max="2026-09-20" aria-label="Date d'analyse"
-                    onChange={(e) => { setDate(e.target.value); setSel(null); setDecisions([]); setOutbox([]); setLogs([]); setStep(-1); }} className="bg-transparent outline-none tabular" />
+                    onChange={(e) => { const v = e.target.value; if (!v || v < "2022-06-01" || v > "2026-09-20") return; timers.current.forEach(clearTimeout); timers.current = []; setAnalysing(false); setDate(v); setSel(null); setDecisions([]); setOutbox([]); setLogs([]); setStep(-1); setDrafts({}); setChecked({}); setOpenMsg(null); }} className="bg-transparent outline-none tabular" />
                 </label>
                 <button onClick={analyse} disabled={analysing} className="h-10 px-4 rounded-[10px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:brightness-110 active:scale-[.98] transition-all disabled:opacity-70" style={{ background: C.brand }}>
                   <Icon name="refresh" size={15} className={analysing ? "spin" : ""} />Analyser
@@ -241,8 +242,8 @@ export default function Dashboard() {
                   <p className="text-[12px] tracking-[.12em] uppercase" style={{ color: C.muted }}>Centrale surveillée · {top.river}</p>
                   <h2 className="text-[34px] md:text-[44px] font-semibold tracking-[-0.035em] leading-none mt-2">{top.site}</h2>
                   <p className="text-[15px] mt-3 max-w-[720px]" style={{ color: C.ink2 }}>
-                    {calm ? <>Pas de risque d&apos;arrêt sur 10 jours : le prix de l&apos;électricité reste stable.</>
-                      : <>Le prix va {ratio >= 1.8 ? "presque doubler" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
+                    {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
+                      : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b style={{ color: C.ink }}>Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
                   </p>
                   <div className="mt-4 -mx-2">
                     <PlantBlueprint river={top.river} tempNow={deg(top.temp_now)} peak={deg(Math.max(...top.days.map((x) => x.q50)))} threshold={top.threshold_c}
@@ -255,17 +256,17 @@ export default function Dashboard() {
                   <GrainCard tone="warm" kicker="Vous économisez" value={calm ? "0 €" : eur(top.cost.savings)} sub={calm ? "aucune action nécessaire" : `si vous suivez le plan · sans rien faire +${eur(top.cost.without)}`}
                     action={calm ? undefined : { label: "Voir le plan", onClick: () => setView("plan") }} />
                   <GrainCard tone="sand" kicker="Prix au pic" value={`${peak.price} €/MWh`} sub={`${frDateLong(peak.date)} · contrat ${client.contract_price} €`} />
-                  <GrainCard tone="cool" kicker="Risque d'arrêt" value={`${Math.round(top.event.p_shutdown * 100)} %`} sub={`${top.site} · ${calm ? "sur 10 jours" : frDateLong(top.event.date)}`}
+                  <GrainCard tone="cool" kicker="Risque d'arrêt" value={pct(top.event.p_shutdown)} sub={`${top.site} · ${calm ? "sur 10 jours" : frDateLong(top.event.date)}`}
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
                 {/* prix jour par jour */}
-                <Section title="Prix prévu, jour par jour" delay={240} right={
+                <Section title="Prix prévu, jour par jour" delay={240} right={nDays <= 7 ? undefined :
                   <div className="inline-flex p-1 rounded-[10px]" style={{ background: C.soft }} role="tablist">
                     {([7, 10] as const).map((v) => <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)} className={`h-8 px-3.5 rounded-[7px] text-[13.5px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : ""}`} style={{ color: range === v ? C.ink : C.ink2 }}>{v} jours</button>)}
                   </div>
                 }>
-                  <PriceGlass days={priceDays.slice(0, range)} sel={Math.min(day, range - 1)} onSel={setSel} contract={client.contract_price}
+                  <PriceGlass days={priceDays.slice(0, Math.min(range, nDays))} sel={day} onSel={setSel} contract={client.contract_price}
                     headline={calm ? ["Prix stables", "sur les prochains jours"] : firstExp && lastExp && firstExp.i !== lastExp.i
                       ? ["Prix élevés", `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}`] : ["Prix élevé", frDateLong(peak.date)]} />
                   <p className="text-[13.5px] mt-3" style={{ color: C.ink2 }}>
@@ -312,7 +313,7 @@ export default function Dashboard() {
                       {logs.map((l, i) => (
                         <div key={i} className="fade flex gap-3">
                           <span className="text-white/35 shrink-0">{l.t}</span>
-                          <span className="shrink-0 w-[92px]" style={{ color: l.who === "critic" ? "#BBBBBB" : "#FFFFFF" }}>{l.who}</span>
+                          <span className="shrink-0 w-[110px] truncate" style={{ color: l.who === "critic" ? "#BBBBBB" : "#FFFFFF" }}>{l.who}</span>
                           <span className="text-white/85 break-words min-w-0">{l.text}</span>
                         </div>
                       ))}
@@ -341,8 +342,8 @@ export default function Dashboard() {
                   <Stat label="Vous économisez" value={calm ? "0 €" : eur(top.cost.savings)} sub={`fourchette ${eur(top.cost.savings_min)} – ${eur(top.cost.savings_max)}`} accent />
                 </div>
                 <Section title={validated ? "Messages prêts" : "Actions recommandées"} delay={100}>
-                  <div className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
-                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b text-[14px]" style={{ background: C.soft, borderColor: C.line }}>
+                  <div className="rounded-[14px] border" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b text-[14px] rounded-t-[14px]" style={{ background: C.soft, borderColor: C.line }}>
                       <span className="font-medium">{calm ? "Aucune action nécessaire" : `${top.site} · ${frDateLong(top.event.date)}`}</span>
                       <span style={{ color: C.muted }}>{validated ? "Envoi en sandbox : rien ne part réellement" : "Rien ne part sans votre validation"}</span>
                     </div>
