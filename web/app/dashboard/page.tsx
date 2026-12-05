@@ -264,47 +264,17 @@ export default function Dashboard() {
                   );
                 })()}
 
-                {/* la centrale (vraie photo) et ses chiffres */}
-                <section className="rise grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4" style={{ animationDelay: "40ms" }}>
-                  <div className="relative rounded-[10px] overflow-hidden min-h-[340px] lg:min-h-[380px] bg-[#C9D2D6]">
-                    <img src="/golfech.jpg" alt={`Centrale nucléaire de ${top.site}`} className="absolute inset-0 w-full h-full object-cover object-[46%_45%] scale-[1.12] origin-[46%_45%]" />
-                    <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(20,19,17,0) 35%, rgba(20,19,17,.72) 100%)" }} />
-                    <div className="absolute left-6 right-6 bottom-8 text-white flex flex-col gap-2">
-                      <h2 className="text-[40px] md:text-[48px] font-semibold tracking-[-0.035em] leading-none">{top.site}</h2>
-                      <p className="text-[14.5px] text-white/85 max-w-[560px] leading-relaxed">
-                        {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
-                          : <>Le prix va {ratio >= 2.2 ? `être multiplié par ${t1(ratio)}` : ratio >= 1.8 ? "presque doubler" : ratio < 1.05 ? "rester proche de votre contrat" : `monter de ${Math.round((ratio - 1) * 100)} %`} {frDateLong(peak.date)}. <b className="text-white">Évitez d&apos;acheter au marché {firstExp && lastExp && firstExp.i !== lastExp.i ? `du ${frDate(firstExp.date)} au ${frDate(lastExp.date)}` : frDateLong(peak.date)}.</b></>}
-                      </p>
-                    </div>
-                    <span className="absolute bottom-3 right-4 text-[10.5px] text-white/55">Photo : John Seb Barber · CC BY 2.0</span>
-                  </div>
-                  <div className="rounded-[10px] border flex flex-col" style={{ borderColor: C.line }}>
-                    <div className="px-5 py-4 text-[14px] font-medium border-b rounded-t-[10px]" style={{ background: C.soft, borderColor: C.line }}>Centrale surveillée · {top.river}</div>
-                    {[
-                      ["Eau aujourd'hui", deg(top.temp_now), false],
-                      ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
-                      ["Seuil légal", `${top.threshold_c} °C`, false],
-                      ["Risque d'arrêt", calm ? pct(top.event.p_shutdown) : `${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`, !calm],
-                      ["Prix au pic", `${peak.price} €/MWh`, !calm],
-                    ].map(([l, v, hot]) => (
-                      <div key={l as string} className="flex-1 px-5 py-3.5 flex items-center justify-between gap-3 border-b last:border-b-0" style={{ borderColor: C.line }}>
-                        <span className="text-[13.5px]" style={{ color: C.ink2 }}>{l}</span>
-                        <span className="text-[16px] font-semibold tabular" style={{ color: hot ? C.heat : C.ink }}>{v}</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
                 {/* widgets */}
-                <section className="rise grid grid-cols-1 md:grid-cols-3 gap-4 mt-6" style={{ animationDelay: "160ms" }}>
+                <section className="rise grid grid-cols-1 md:grid-cols-3 gap-4" style={{ animationDelay: "80ms" }}>
                   <GrainCard tone="warm" kicker="Vous économisez" value={calm ? "0 €" : eur(top.cost.savings)} sub={calm ? "aucune action nécessaire" : `si vous suivez le plan · sans rien faire +${eur(top.cost.without)}`}
                     action={calm ? undefined : { label: "Voir le plan", onClick: () => setView("plan") }} />
                   <GrainCard tone="sand" kicker="Prix au pic" value={`${peak.price} €/MWh`} sub={`${frDateLong(peak.date)} · contrat ${client.contract_price} €`} />
-                  <GrainCard tone="cool" kicker="Risque d'arrêt" value={pct(top.event.p_shutdown)} sub={`${top.site} · ${calm ? "sur 10 jours" : frDateLong(top.event.date)}`}
+                  <GrainCard tone="cool" kicker="Surcoût sans action" value={calm ? "0 €" : `+${eur(top.cost.without)}`} sub={`${exposed} MW de ${client.name} achetés au prix du marché`}
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
-                {/* prix jour par jour : même carte que « Centrale surveillée » */}
+
+                {/* vos prix jour par jour */}
                 <section className="rise mt-4 rounded-[10px] border overflow-hidden" style={{ borderColor: C.line, animationDelay: "240ms" }}>
                   <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b" style={{ background: C.soft, borderColor: C.line }}>
                     <span className="text-[14px] font-medium">Prix des {nDays} prochains jours</span>
@@ -332,6 +302,46 @@ export default function Dashboard() {
                     <b style={{ color: C.ink }}>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </div>
                 </section>
+                {/* pourquoi le prix monte : la centrale en cause (vous n'y êtes pas relié, elle pèse sur le prix national) */}
+                <div className="rise mt-10 mb-4 flex flex-wrap items-baseline justify-between gap-2" style={{ animationDelay: "300ms" }}>
+                  <h2 className="text-[18px] font-semibold tracking-[-0.01em]">Pourquoi le prix monte</h2>
+                  <span className="text-[13px]" style={{ color: C.muted }}>Vous n&apos;êtes pas relié à cette centrale : son arrêt fait monter le prix de l&apos;électricité dans toute la France.</span>
+                </div>
+                <section className="rise grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4" style={{ animationDelay: "340ms" }}>
+                  <div className="relative rounded-[10px] overflow-hidden min-h-[300px] lg:min-h-[330px] bg-[#C9D2D6]">
+                    <img src="/golfech.jpg" alt={`Centrale nucléaire de ${top.site}`} className="absolute inset-0 w-full h-full object-cover object-[46%_45%] scale-[1.12] origin-[46%_45%]" />
+                    <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(20,19,17,0) 35%, rgba(20,19,17,.72) 100%)" }} />
+                    <div className="absolute left-6 right-6 bottom-8 text-white flex flex-col gap-2">
+                      <p className="text-[11.5px] tracking-[.12em] uppercase text-white/75">Centrale en cause · {top.river}</p>
+                      <h3 className="text-[36px] md:text-[42px] font-semibold tracking-[-0.035em] leading-none">{top.site}</h3>
+                      <p className="text-[14.5px] text-white/85 max-w-[560px] leading-relaxed">
+                        {calm ? <>La {top.river} reste sous {top.threshold_c} °C : la centrale produit normalement.</>
+                          : <>La {top.river} devrait dépasser {top.threshold_c} °C : la centrale risque de s&apos;arrêter {frDateLong(top.event.date)} ({pct(top.event.p_shutdown)}). Moins de production en France, donc un prix de gros plus élevé pour tous les acheteurs.</>}
+                      </p>
+                    </div>
+                    <span className="absolute bottom-3 right-4 text-[10.5px] text-white/55">Photo : John Seb Barber · CC BY 2.0</span>
+                  </div>
+                  <div className="rounded-[10px] border flex flex-col" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 text-[14px] font-medium border-b rounded-t-[10px]" style={{ background: C.soft, borderColor: C.line }}>{top.site} · {top.river}</div>
+                    {[
+                      ["Eau aujourd'hui", deg(top.temp_now), false],
+                      ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
+                      ["Seuil légal", `${top.threshold_c} °C`, false],
+                      ["Risque d'arrêt", calm ? pct(top.event.p_shutdown) : `${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`, !calm],
+                    ].map(([l, v, hot]) => (
+                      <div key={l as string} className="flex-1 px-5 py-3.5 flex items-center justify-between gap-3 border-b last:border-b-0" style={{ borderColor: C.line }}>
+                        <span className="text-[13.5px]" style={{ color: C.ink2 }}>{l}</span>
+                        <span className="text-[16px] font-semibold tabular" style={{ color: hot ? C.heat : C.ink }}>{v}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                {sites.length > 1 && (
+                  <p className="rise text-[13px] mt-3" style={{ color: C.muted, animationDelay: "380ms" }}>
+                    Autres centrales surveillées : {sites.slice(1).map((x) => `${x.site.replace("-sur-Seine", "")} ${pct(x.event.p_shutdown)}`).join(" · ")}
+                  </p>
+                )}
+
               </>
             )}
 
