@@ -10,8 +10,8 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 /* ---------- palette ---------- */
 const C = {
   bg: "#F7F7F5", soft: "#F5F5F3", line: "#E8E8E5", ink: "#111111", ink2: "#444444", muted: "#8A8A86",
-  brand: "#111111", brandSoft: "#C6F25B", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
-  ok: "#111111", okSoft: "#C6F25B", neg: "#111111", lime: "#C6F25B",
+  brand: "#111111", brandSoft: "#F1F1EF", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
+  ok: "#111111", okSoft: "#F1F1EF", neg: "#111111", lime: "#C6F25B",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
 const DATA_SQL = "SELECT toString(day) AS obs_day, round(temp_mean_c, 2) AS obs_c FROM amont.river_temp_daily FINAL WHERE plant = {plant:String} AND day < {as_of:Date} ORDER BY day DESC LIMIT 7";
@@ -255,8 +255,8 @@ export default function Dashboard() {
                     <div className="rounded-[14px] bg-white border p-5 flex flex-col gap-3" style={{ borderColor: C.line }}>
                       <div><p className="text-[13px]" style={{ color: C.muted }}>Si vous ne faites rien</p><p className="text-[30px] font-semibold tracking-[-0.03em] tabular leading-tight">+{eur(top.cost.without)}</p></div>
                       <div className="flex items-center justify-between text-[13.5px]"><span style={{ color: C.ink2 }}>Avec le plan</span><span className="tabular font-medium">+{eur(top.cost.with)}</span></div>
-                      <button onClick={() => setView("plan")} className="h-10 rounded-[10px] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:brightness-95 transition-all" style={{ background: C.lime, color: C.ink }}>
-                        Économiser {eur(top.cost.savings)}<Icon name="arrowright" size={14} />
+                      <button onClick={() => setView("plan")} className="h-10 rounded-[10px] text-white text-[13.5px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#2A2A2A] transition-all" style={{ background: C.ink }}>
+                        <span className="size-2 rounded-full" style={{ background: C.lime }} />Économiser {eur(top.cost.savings)}<Icon name="arrowright" size={14} />
                       </button>
                     </div>
                   )}
@@ -268,20 +268,43 @@ export default function Dashboard() {
                     {([7, 10] as const).map((v) => <button key={v} role="tab" aria-selected={range === v} onClick={() => setRange(v)} className={`h-8 px-3.5 rounded-[7px] text-[13.5px] transition-all ${range === v ? "bg-white font-medium shadow-soft" : ""}`} style={{ color: range === v ? C.ink : C.ink2 }}>{v} jours</button>)}
                   </div>
                 }>
-                  <div className="rounded-[14px] border p-3 md:p-4 overflow-x-auto" style={{ borderColor: C.line }}>
-                    <div className="grid gap-2 min-w-[640px]" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
-                      {priceDays.slice(0, range).map((d, i) => {
-                        const on = i === day, L = LEVEL[d.lvl];
-                        return (
-                          <button key={d.date} onClick={() => setSel(i)} className="rise rounded-[12px] border py-4 px-2 flex flex-col items-center gap-2.5 transition-all hover:-translate-y-px"
-                            style={{ animationDelay: `${160 + i * 30}ms`, background: on ? "#fff" : L.bg, borderColor: on ? C.brand : "transparent", borderWidth: on ? 1.5 : 1 }}>
-                            <span className="text-[14px]" style={{ color: on ? C.brand : C.ink2, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} <span className="text-[12px]" style={{ color: C.muted }}>{dm(d.date)}</span></span>
-                            <PriceIcon lvl={d.lvl} />
-                            <span className="text-[18px] font-semibold tabular" style={{ color: d.lvl === 2 ? C.heat : C.ink }}>{d.price} €</span>
-                            <span className="text-[12px] font-medium" style={{ color: L.col }}>{L.label}</span>
-                          </button>
-                        );
-                      })}
+                  <div className="rounded-[14px] border p-4 md:p-5 overflow-x-auto" style={{ borderColor: C.line }}>
+                    <div className="relative grid gap-2.5 min-w-[640px]" style={{ gridTemplateColumns: `repeat(${range}, minmax(0, 1fr))` }}>
+                      {(() => {
+                        const scale = Math.max(client.contract_price * 2, ...priceDays.map((x) => x.price));
+                        return priceDays.slice(0, range).map((d, i) => {
+                          const on = i === day;
+                          const h = (d.price / scale) * 100, hc = (client.contract_price / scale) * 100;
+                          const bar = d.lvl === 2 ? C.ink : d.lvl === 1 ? "#9C9C98" : "#DCDCD8";
+                          return (
+                            <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
+                              className="rise group rounded-[12px] border px-2.5 pt-3 pb-3 flex flex-col gap-2.5 text-left transition-all hover:border-[#BDBDB8]"
+                              style={{ animationDelay: `${160 + i * 30}ms`, borderColor: on ? C.ink : C.line, borderWidth: on ? 1.5 : 1, background: "#fff" }}>
+                              <span className="flex items-baseline justify-between gap-1">
+                                <span className="text-[13.5px]" style={{ fontWeight: on ? 600 : 500 }}>{shortDay(d.date)}</span>
+                                <span className="text-[11.5px] tabular" style={{ color: C.muted }}>{dm(d.date)}</span>
+                              </span>
+                              <span className="relative h-[72px] rounded-[6px]" style={{ background: C.soft }}>
+                                <span className="absolute inset-x-0 border-t border-dashed" style={{ bottom: `${hc}%`, borderColor: "#A9A9A5" }} />
+                                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[26%] rounded-t-[3px] bar-grow transition-all duration-500" style={{ height: `${h}%`, background: bar, animationDelay: `${200 + i * 40}ms` }} />
+                              </span>
+                              <span className="flex items-baseline gap-1">
+                                <span className="text-[17px] font-semibold tabular leading-none">{d.price}</span>
+                                <span className="text-[11.5px]" style={{ color: C.muted }}>€/MWh</span>
+                              </span>
+                              <span className="flex items-center gap-1.5 text-[11.5px]" style={{ color: d.lvl ? C.ink : C.muted }}>
+                                <span className="size-1.5 rounded-full" style={{ background: d.lvl === 2 ? C.ink : d.lvl === 1 ? "#9C9C98" : C.lime }} />{LEVEL[d.lvl].label}
+                              </span>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-4 text-[12px]" style={{ color: C.muted }}>
+                      <span className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed" style={{ borderColor: "#A9A9A5" }} />votre contrat · {client.contract_price} €/MWh</span>
+                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: C.lime }} />normal</span>
+                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: "#9C9C98" }} />élevé</span>
+                      <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: C.ink }} />très élevé : évitez d&apos;acheter</span>
                     </div>
                   </div>
                   <p className="text-[13.5px] mt-3" style={{ color: C.ink2 }}>
@@ -416,7 +439,7 @@ export default function Dashboard() {
                                 </span>
                                 <button onClick={() => setOpenMsg(i)} className="h-9 px-3 rounded-[8px] border text-[13px] hover:bg-black/[.02]" style={{ borderColor: C.line }}>{validated && !sent ? "Modifier" : "Lire"}</button>
                                 {validated && (sent
-                                  ? <span className="text-[12.5px] w-[128px] h-8 rounded-[8px] grid place-items-center font-medium" style={{ background: C.lime, color: C.ink }}>Envoyé · sandbox</span>
+                                  ? <span className="text-[13px] w-[128px] inline-flex items-center justify-end gap-2"><span className="size-2 rounded-full" style={{ background: C.lime }} />Envoyé · sandbox</span>
                                   : <button onClick={() => send(i)} className="h-9 w-[128px] rounded-[8px] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5" style={{ background: C.brand }}><Icon name="send" size={13} />Envoyer</button>)}
                               </div>
                             );
@@ -546,16 +569,13 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 function Stat({ label, value, sub, accent = false }: { label: string; value: string; sub: string; accent?: boolean }) {
   return (
-    <div className="rounded-[14px] border p-5 flex flex-col gap-2" style={{ borderColor: accent ? C.brand : C.line, background: accent ? C.brandSoft : "#fff" }}>
-      <span className="text-[13.5px]" style={{ color: accent ? C.brand : C.muted }}>{label}</span>
-      <span className="text-[28px] font-semibold tracking-[-0.03em] tabular leading-none" style={{ color: accent ? C.brand : C.ink }}>{value}</span>
+    <div className="rounded-[14px] border p-5 flex flex-col gap-2 bg-white" style={{ borderColor: accent ? C.ink : C.line }}>
+      <span className="flex items-center gap-2 text-[13.5px]" style={{ color: accent ? C.ink : C.muted }}>
+        {accent && <span className="size-2 rounded-full" style={{ background: C.lime }} />}{label}
+      </span>
+      <span className="text-[28px] font-semibold tracking-[-0.03em] tabular leading-none">{value}</span>
       <span className="text-[13px]" style={{ color: C.muted }}>{sub}</span>
     </div>
   );
 }
-function PriceIcon({ lvl }: { lvl: number }) {
-  const col = lvl === 2 ? C.heat : lvl === 1 ? C.sun : "#9A9993";
-  const rays = Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4; return <line key={i} x1={16 + Math.cos(a) * 10} y1={16 + Math.sin(a) * 10} x2={16 + Math.cos(a) * 13.5} y2={16 + Math.sin(a) * 13.5} stroke={col} strokeWidth="1.6" strokeLinecap="round" />; });
-  if (lvl === 0) return <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 24h14a5 5 0 0 0 0-10 7 7 0 0 0-13.4 2A4 4 0 0 0 9 24z" fill="none" stroke={col} strokeWidth="1.6" strokeLinejoin="round" /></svg>;
-  return <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6" fill={lvl === 2 ? C.heatSoft : "none"} stroke={col} strokeWidth="1.6" />{rays}</svg>;
-}
+
