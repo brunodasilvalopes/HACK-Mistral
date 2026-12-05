@@ -4,8 +4,9 @@ Prévoir, quelques jours à l'avance, la probabilité que le fleuve dépasse le 
 nucléaire, avec **Timestral** (Mistral) appelé depuis **ClickHouse**, des agents Mistral tracés dans **Langfuse**, et
 une validation humaine obligatoire avant toute action.
 
-> État au J2 (5 déc. 2026, 14:47) : backtest Golfech 2022–2023 mesuré, Timestral-28M bat la persistance à toutes
-> les échéances (MAE et Brier proxy, n = 244) ; voir « Backtest (J2) » et « Limites (J2) ».
+> État au J2 (5 déc. 2026, 14:58, après correctif d'alignement) : backtest Golfech 2022–2023 mesuré, Timestral-28M
+> bat la persistance à toutes les échéances (MAE et Brier proxy, n = 244), **mais n'anticipe pas** le début de
+> l'épisode d'août 2023 (délai 0) ; voir « Backtest (J2) » et « Limites (J2) ».
 
 ## Ce qui est mesuré, et ce qui ne l'est pas
 
@@ -15,7 +16,9 @@ une validation humaine obligatoire avant toute action.
 - **Pas de série 2026** dans Hub'Eau près de Golfech ni de Bugey : rien n'est fabriqué. Les arrêts 2026 sont saisis
   dans `data/outages.csv` (seules les lignes validées par Bruno comptent).
 - Covariable : prévisions d'air GFS d'Open-Meteo Previous Runs, `lead_days` 1 à 7 ; l'échéance h utilise
-  `previous_day(h+1)` (run émis la veille de l'émission), donc J+1…J+6 seulement.
+  `previous_day(h+1)` (run émis la veille de l'émission), donc J+1…J+6 seulement. Timestral prévoit le pas qui
+  suit le contexte (le jour D) : on lui demande 11 pas (D…D+10), la position du jour D+i porte l'air du jour D+i,
+  et on ne stocke que D+1…D+10 (`horizon` = 1…10).
 
 ## Démarrage
 
@@ -75,25 +78,36 @@ ssh vps-ts sh ~/amont/app/infra/accept-j2.sh     # init-db, backtest chronométr
 avant D. 4 880 lignes dans `amont.forecasts` (`run_kind = 'backtest'`, même `run_id`). Tous les scores sont
 calculés par ClickHouse (`sql/views.sql`) sur le dernier run de backtest.
 
-Mesuré le 5 déc. 2026 à 14:45 sur vps-ts (run `bt-7143a7700ddf`, **14 s** dont 12,5 s de Timestral, 0 émission
+Mesuré le 5 déc. 2026 à 14:57 sur vps-ts (run `bt-aad4adbc9fac`, **13 s** dont 12,8 s de Timestral, 0 émission
 écartée, n = 244 à chaque échéance) :
 
 | Échéance | MAE Timestral | MAE persistance | Brier proxy Timestral | Brier proxy persistance |
 |---|---|---|---|---|
-| J+1 | 0,697 °C | 0,905 °C | 0,0385 | 0,0820 |
-| J+3 | 0,938 | 1,370 | 0,0498 | 0,1230 |
-| J+5 | 1,094 | 1,664 | 0,0686 | 0,1311 |
-| J+7 | 1,204 | 1,845 | 0,0723 | 0,1393 |
-| J+10 | 1,497 | 2,110 | 0,0790 | 0,1557 |
+| J+1 | 0,632 °C | 0,905 °C | 0,0360 | 0,0820 |
+| J+3 | 0,924 | 1,370 | 0,0517 | 0,1230 |
+| J+5 | 1,083 | 1,664 | 0,0688 | 0,1311 |
+| J+7 | 1,227 | 1,845 | 0,0812 | 0,1393 |
+| J+10 | 1,495 | 2,110 | 0,0799 | 0,1557 |
 
 - Seuil **proxy** (25 °C, station amont) : n_pos = 20 jours cibles sur 244. Seuil **réglementaire** (28 °C, aval) :
   **n_pos = 0** (jamais atteint par la station proxy) ; le Brier « reg » ne mesure donc que l'absence de fausse
-  alerte (persistance 0, Timestral 0,0001 à 0,013) et ne prouve rien sur la détection.
-- `lead_time` : 6 épisodes proxy mesurés dans la fenêtre ; délai = plus longue échéance à laquelle la méthode
-  donnait `p_proxy ≥ 0,5` pour le **premier jour** de l'épisode (0 = pas anticipé). Épisode du 19 au 25 août 2023
-  (pic 26,8 °C) : Timestral 7 jours, persistance 4 ; épisode du 11 juillet 2023 (1 jour) : 0 pour les deux.
+  alerte (persistance 0, Timestral 0,0004 à 0,0138) et ne prouve rien sur la détection.
+- Épisodes proxy (`proxy_episodes`) **avec hystérésis** : un épisode commence au 1er jour > 25 °C et ne finit
+  qu'après un jour < 24,5 °C ; `onset_clean = 1` si la veille du début était < 24,5 °C (vraie montée). 5 épisodes
+  dans la fenêtre. Délai (`lead_time`) = plus grand h tel que `p_proxy ≥ 0,5` à **toutes** les échéances 1…h
+  pour le premier jour (0 = pas anticipé), avec à côté les fausses alertes / alertes de la méthode à cette
+  échéance sur tout le backtest (`proxy_alerts`).
+  - **Épisode du 14 au 25 août 2023** (12 jours, pic 26,8 °C, veille 24,34 °C, montée nette) : **délai 0 pour
+    Timestral comme pour la persistance**. Timestral donnait p = 0,04 à J+1 et au plus 0,48 (J+9) pour le
+    14 août (mesuré 25,04 °C). L'ancien chiffre « 7 jours contre 4 » (épisode « du 19 août ») était faux : vague
+    déjà en cours depuis le 14, et sorties Timestral décalées d'un jour (corrigé).
+  - 12 août 2022 (1 jour, montée nette) : 0 pour les deux. Épisodes à montée lente (veille entre 24,5 et
+    25 °C, `onset_clean = 0`) : 16–19 juin 2022, Timestral 4 jours (15 fausses alertes sur 31 alertes à J+4) ;
+    16–19 juillet 2022, Timestral 10 jours (13 / 21 à J+10) ; 11 juillet 2023 : 0. Persistance : 0 partout.
+  - Alertes au seuil proxy (p ≥ 0,5), sur 244 cibles dont 20 positives : J+1 Timestral 16 touches, 7 fausses
+    alertes, 4 manqués ; persistance 10 / 10 / 10. J+7 : Timestral 12 / 20 / 8 ; persistance 3 / 17 / 17.
 - Vues : `risk` (`p_reg`, `p_proxy` pour toute prévision), `bt_eval`, `backtest_scores`, `backtest_scores_asof(as_of=…)`
-  (cibles `< as_of` seulement, pour le Critique), `brier_by_horizon`, `proxy_episodes`, `lead_time` (+ arrêts
+  (cibles `< as_of` seulement, pour le Critique), `brier_by_horizon`, `proxy_episodes`, `proxy_alerts`, `lead_time` (+ arrêts
   validés, délai NULL faute de série 2026), `plant_status` (`no_series` sans station ou sans mesure), `scenario_eur`.
 
 ## Données et licences
@@ -135,3 +149,9 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
 - Seuil réglementaire jamais atteint : aucune preuve de détection à 28 °C.
 - Langfuse sans clés : le run et les scores `brier_<seuil>_h<h>` sont tracés dans le traceur no-op seulement.
 - La prévision tourne en Python sur vps-ts puis est insérée (repli 1.1), pas en UDF ClickHouse.
+- **Lignes antérieures au correctif d'alignement** (`created_at` < 2026-12-05 13:55 UTC, `run_kind` python ou
+  backtest) : sorties Timestral décalées d'un jour (la prévision du jour D enregistrée pour D+1). Elles restent dans
+  `amont.forecasts` (ajout seul) ; `bt_eval` ne lit que le dernier backtest, mais `risk` les montre encore :
+  le J3 doit filtrer sur le dernier `run_id`. Émission 2023-08-20 corrigée : run `aa86b2323344`.
+- Délai : le seuil 0,5, l'hystérésis 0,5 °C et le trou maximal de 3 jours sont fixés sans holdout ; 5 épisodes
+  seulement, dont 2 à montée nette : aucune conclusion statistique sur l'anticipation.

@@ -54,35 +54,83 @@ WHERE t.2 IS NOT NULL
 GROUP BY plant, threshold_kind, horizon
 ORDER BY plant, threshold_kind, horizon;
 
--- Épisodes mesurés au seuil proxy : jours consécutifs avec temp_mean_c > threshold_proxy_c.
+-- Épisodes mesurés au seuil proxy, AVEC HYSTÉRÉSIS (correctif adversaire J2) : un épisode commence au premier jour
+-- > threshold_proxy_c et ne se termine qu'après un jour < threshold_proxy_c - 0,5 °C (ou un trou de plus de 3 jours
+-- dans la série). Un creux à 24,8 °C entre deux jours à 25,1 °C ne crée donc pas un « nouvel » épisode.
+-- episode_end = dernier jour au-dessus du seuil ; n_days = durée de début à fin ; n_days_above = jours > seuil.
+-- onset_clean = 1 si la veille du début est mesurée et sous le seuil moins la marge (vraie montée, pas une vague
+-- déjà proche du seuil) : seuls ces épisodes servent de chiffre de démonstration.
 CREATE OR REPLACE VIEW amont.proxy_episodes AS
-SELECT plant, min(day) AS episode_start, max(day) AS episode_end, count() AS n_days, max(temp_mean_c) AS peak_c,
-       any(threshold_proxy_c) AS threshold_proxy_c
+SELECT plant, min(day) AS episode_start, max(day) AS episode_end,
+       toUInt64(dateDiff('day', min(day), max(day)) + 1) AS n_days, count() AS n_days_above,
+       max(temp_mean_c) AS peak_c, any(thr) AS threshold_proxy_c, 0.5 AS hysteresis_c,
+       argMin(prev_c, day) AS prev_day_c,
+       toUInt8(argMin(prev_day = day - 1 AND prev_c < thr - 0.5, day)) AS onset_clean
 FROM (
-    SELECT d.plant AS plant, d.day AS day, d.temp_mean_c AS temp_mean_c, p.threshold_proxy_c AS threshold_proxy_c,
-           toInt64(toUInt32(d.day)) - row_number() OVER (PARTITION BY d.plant ORDER BY d.day) AS grp
-    FROM (SELECT plant, day, temp_mean_c FROM amont.river_temp_daily FINAL) AS d
-    INNER JOIN (SELECT * FROM amont.plants FINAL) AS p ON p.plant = d.plant
-    WHERE p.threshold_proxy_c IS NOT NULL AND d.temp_mean_c > p.threshold_proxy_c
+    SELECT plant, day, temp_mean_c, thr, prev_c, prev_day,
+           sum(toUInt32(temp_mean_c < thr - 0.5 OR dateDiff('day', prev_day, day) > 3))
+               OVER (PARTITION BY plant ORDER BY day ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS seg
+    FROM (
+        SELECT d.plant AS plant, d.day AS day, d.temp_mean_c AS temp_mean_c,
+               assumeNotNull(p.threshold_proxy_c) AS thr,
+               lagInFrame(d.temp_mean_c) OVER w AS prev_c, lagInFrame(d.day) OVER w AS prev_day
+        FROM (SELECT plant, day, temp_mean_c FROM amont.river_temp_daily FINAL) AS d
+        INNER JOIN (SELECT * FROM amont.plants FINAL) AS p ON p.plant = d.plant
+        WHERE p.threshold_proxy_c IS NOT NULL
+        WINDOW w AS (PARTITION BY d.plant ORDER BY d.day ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+    )
 )
-GROUP BY plant, grp;
+WHERE temp_mean_c > thr
+GROUP BY plant, seg;
 
--- lead_time : pour chaque épisode couvert par le backtest, la plus longue échéance à laquelle chaque méthode
--- annonçait p_proxy ≥ 0,5 pour le premier jour (0 = pas anticipé). Plus les arrêts validés (sans série : NULL).
+-- proxy_alerts : par méthode et échéance, alertes (p_proxy ≥ 0,5), touches, fausses alertes (y = 0), manqués.
+CREATE OR REPLACE VIEW amont.proxy_alerts AS
+SELECT plant, method, horizon, count() AS n, countIf(p_proxy >= 0.5) AS alerts,
+       countIf(p_proxy >= 0.5 AND y_proxy = 1) AS hits, countIf(p_proxy >= 0.5 AND y_proxy = 0) AS false_alarms,
+       countIf(p_proxy < 0.5 AND y_proxy = 1) AS misses
+FROM amont.bt_eval
+WHERE p_proxy IS NOT NULL
+GROUP BY plant, method, horizon;
+
+-- lead_time : pour chaque épisode couvert par le backtest, délai d'anticipation de chaque méthode sur le PREMIER
+-- jour de l'épisode = plus grand h tel que p_proxy ≥ 0,5 à TOUTES les échéances 1…h (0 = pas anticipé ; une alerte
+-- isolée à J+7 sans J+1…J+6 ne compte pas). À côté : fausses alertes / alertes de la méthode à cette échéance sur tout
+-- le backtest (NULL si délai 0). Plus les arrêts validés (sans série : NULL).
 CREATE OR REPLACE VIEW amont.lead_time AS
-SELECT e.plant AS plant, 'proxy_episode' AS kind, e.episode_start AS start_day, e.episode_end AS end_day,
-       e.n_days AS n_days, e.peak_c AS peak_c, e.threshold_proxy_c AS threshold_c,
-       toNullable(maxIf(b.horizon, b.method = 'timestral' AND b.p_proxy >= 0.5)) AS lead_timestral_days,
-       toNullable(maxIf(b.horizon, b.method = 'persistence' AND b.p_proxy >= 0.5)) AS lead_persistence_days,
+SELECT l.plant AS plant, 'proxy_episode' AS kind, l.start_day AS start_day, l.end_day AS end_day,
+       l.n_days AS n_days, l.peak_c AS peak_c, l.threshold_c AS threshold_c,
+       toNullable(l.prev_day_c) AS prev_day_c, l.onset_clean AS onset_clean,
+       toNullable(l.lead_t) AS lead_timestral_days, toNullable(l.lead_p) AS lead_persistence_days,
+       if(l.lead_t = 0, NULL, toNullable(ft.false_alarms)) AS fa_timestral_at_lead,
+       if(l.lead_t = 0, NULL, toNullable(ft.alerts)) AS alerts_timestral_at_lead,
+       if(l.lead_p = 0, NULL, toNullable(fp.false_alarms)) AS fa_persistence_at_lead,
+       if(l.lead_p = 0, NULL, toNullable(fp.alerts)) AS alerts_persistence_at_lead,
        '' AS note
-FROM amont.proxy_episodes AS e
-INNER JOIN amont.bt_eval AS b ON b.plant = e.plant AND b.target_date = e.episode_start
-GROUP BY e.plant, e.episode_start, e.episode_end, e.n_days, e.peak_c, e.threshold_proxy_c
+FROM (
+    SELECT e.plant AS plant, e.episode_start AS start_day, e.episode_end AS end_day, e.n_days AS n_days,
+           e.peak_c AS peak_c, e.threshold_proxy_c AS threshold_c, e.prev_day_c AS prev_day_c,
+           e.onset_clean AS onset_clean,
+           arraySort(groupArrayIf(b.horizon, b.method = 'timestral' AND b.p_proxy >= 0.5)) AS ht,
+           arraySort(groupArrayIf(b.horizon, b.method = 'persistence' AND b.p_proxy >= 0.5)) AS hp,
+           toUInt8(arrayCount((h, i) -> h = i, ht, arrayEnumerate(ht))) AS lead_t,
+           toUInt8(arrayCount((h, i) -> h = i, hp, arrayEnumerate(hp))) AS lead_p
+    FROM amont.proxy_episodes AS e
+    INNER JOIN amont.bt_eval AS b ON b.plant = e.plant AND b.target_date = e.episode_start
+    GROUP BY e.plant, e.episode_start, e.episode_end, e.n_days, e.peak_c, e.threshold_proxy_c, e.prev_day_c,
+             e.onset_clean
+) AS l
+LEFT JOIN (SELECT plant, horizon, false_alarms, alerts FROM amont.proxy_alerts WHERE method = 'timestral') AS ft
+    ON ft.plant = l.plant AND ft.horizon = l.lead_t
+LEFT JOIN (SELECT plant, horizon, false_alarms, alerts FROM amont.proxy_alerts WHERE method = 'persistence') AS fp
+    ON fp.plant = l.plant AND fp.horizon = l.lead_p
 UNION ALL
 SELECT plant, 'outage' AS kind, toDate(parseDateTimeBestEffortOrZero(start_ts)) AS start_day,
        toDate(parseDateTimeBestEffortOrZero(end_ts)) AS end_day, toUInt64(0) AS n_days, toFloat64(0) AS peak_c,
-       toFloat64(0) AS threshold_c, CAST(NULL AS Nullable(UInt8)) AS lead_timestral_days,
-       CAST(NULL AS Nullable(UInt8)) AS lead_persistence_days,
+       toFloat64(0) AS threshold_c, CAST(NULL AS Nullable(Float64)) AS prev_day_c, toUInt8(0) AS onset_clean,
+       CAST(NULL AS Nullable(UInt8)) AS lead_timestral_days, CAST(NULL AS Nullable(UInt8)) AS lead_persistence_days,
+       CAST(NULL AS Nullable(UInt64)) AS fa_timestral_at_lead, CAST(NULL AS Nullable(UInt64)) AS alerts_timestral_at_lead,
+       CAST(NULL AS Nullable(UInt64)) AS fa_persistence_at_lead,
+       CAST(NULL AS Nullable(UInt64)) AS alerts_persistence_at_lead,
        'arrêt validé, pas de série 2026 (no_series), délai non mesurable' AS note
 FROM amont.outages
 WHERE validated_by != '';

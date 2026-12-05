@@ -71,19 +71,21 @@ def check_context(days, vals, issue_date, min_recent=MIN_RECENT_OBS, window=RECE
     return {"observed": len(obs), "observed_recent": len(recent), "last_obs": last}
 
 
-COVARIATE_LABEL = "gfs_global ctx previous_day1 + horizon previous_day(h+1)"
+COVARIATE_LABEL = "gfs_global ctx previous_day1 + step D+i previous_day(i+1)"
 
 
 def build_known_covariate(weather_index, issue_date, context_days, horizon=10):
-    """Ligne connue sur contexte + horizon.
-    Contexte (jour d < D) : GFS previous_day1 du jour d, run émis en d-1 ≤ D-2, donc connu à D, sans fuite ;
-    le modèle voit ainsi des couples air/eau passés. NaN si absent, jamais 0.
-    Horizon h : prévision GFS émise la veille de D pour D+h, lue dans previous_day(h+1) ; NaN au-delà de J+6."""
+    """Ligne connue sur contexte + (horizon + 1) pas futurs.
+    Timestral prévoit les pas QUI SUIVENT le contexte : le contexte finit à D-1, donc le pas 0 est le jour D et le
+    pas i le jour D+i (i = 0…horizon). La covariable est lue par position : la position T+i porte l'air du jour D+i.
+    Contexte (jour d < D) : GFS previous_day1 du jour d, run émis en d-1 ≤ D-2, donc connu à D, sans fuite.
+    Pas i : prévision GFS émise la veille de D pour D+i, lue dans previous_day(i+1) ; NaN dès D+7.
+    NaN si absent, jamais 0."""
     from amont.openmeteo import covariate_value
 
     row = [weather_index.get((d, 1), NAN) if d < issue_date else NAN for d in context_days]
-    for h in range(1, horizon + 1):
-        row.append(covariate_value(weather_index, issue_date, h))
+    for i in range(0, horizon + 1):
+        row.append(covariate_value(weather_index, issue_date, i))
     return row
 
 
@@ -99,17 +101,24 @@ def _load_forecaster(size):
 
 
 def timestral_quantiles(contexts, known, horizon, size):
-    """contexts : liste de séries ; known : liste de lignes ou None. Renvoie [série][h] → 21 quantiles."""
+    """contexts : séries finissant à D-1 ; known : lignes de build_known_covariate (contexte + horizon + 1) ou None.
+    Le 1er pas prévu par Timestral est le jour qui suit le contexte (D). On demande donc horizon + 1 pas
+    (D, D+1, …, D+horizon) et on renvoie les pas 1…horizon : [série][h-1] → 21 quantiles du jour D+h."""
     forecaster = _load_forecaster(size)
     import numpy as np
 
+    steps = horizon + 1
     ctx = np.array(contexts, dtype=float)[:, None, :]
     kwargs = {}
     if known is not None:
-        kwargs["known_covariates"] = np.array(known, dtype=float)[:, None, :]
-    out = forecaster.forecast(ctx, prediction_length=horizon, clip_nonnegative=False, **kwargs)
+        kc = np.array(known, dtype=float)[:, None, :]
+        if kc.shape[-1] != ctx.shape[-1] + steps:
+            raise ValueError("covariable : %d positions, attendu contexte %d + %d pas (D…D+%d)"
+                             % (kc.shape[-1], ctx.shape[-1], steps, horizon))
+        kwargs["known_covariates"] = kc
+    out = forecaster.forecast(ctx, prediction_length=steps, clip_nonnegative=False, **kwargs)
     q = out.quantiles.detach().cpu().numpy() if hasattr(out.quantiles, "detach") else np.asarray(out.quantiles)
-    return [[list(map(float, q[b, 0, h, :])) for h in range(horizon)] for b in range(q.shape[0])]
+    return [[list(map(float, q[b, 0, s, :])) for s in range(1, steps)] for b in range(q.shape[0])]
 
 
 def forecast_rows(quantiles_by_h, plant, issue_date, model_size, model_revision, run_id, run_kind,

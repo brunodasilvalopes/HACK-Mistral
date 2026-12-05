@@ -183,3 +183,30 @@ Décidé par l'équipe.
   dont le premier jour est couvert par le backtest apparaissent. Arrêts validés ajoutés avec délai NULL.
 - `plant_status = no_series` si `station_code` vide **ou** aucun jour mesuré (même règle en Python et en SQL).
 - `scenario_eur` = `mw × hours × prix` (bas, haut) sur `scenario_assumptions` ; créée vide au J2.
+
+## J2 (14:58) — correctifs de l'adversaire, décidé par l'équipe
+
+- **Décalage d'un jour corrigé (critique).** timestral prévoit les `prediction_length` pas qui **suivent** le contexte
+  et lit `known_covariates[..., -prediction_length:]` par position (quarantaine `mistralai__timestral@a534bdbd244d`,
+  `src/timestral/forecaster.py`, docstring de `forecast` et `_assemble_rows`). Le contexte finissant à D-1, la 1re
+  sortie était le jour D, enregistrée à tort pour D+1, et l'air du jour D+h était placé sur le pas D+h-1.
+  Correctif : `timestral_quantiles` demande `horizon + 1` pas (D…D+10), `build_known_covariate` met l'air du jour D+i
+  (`previous_day(i+1)`, run émis la veille de D) en position T+i, et seuls les pas 1…10 sont stockés
+  (`target_date` = D+h, `horizon` = h). Le pas 0 (jour D) n'est pas stocké : `backtest_scores` reste à 20 lignes.
+  Tests : position 365+i = ordinal de D+i ; faux forecaster qui renvoie l'indice du pas → `target_date` = dernier
+  jour du contexte + indice + 1 ; contrôle de longueur de la covariable (contexte + horizon + 1).
+- Effet mesuré (run `bt-aad4adbc9fac`) : MAE Timestral J+1 0,697 → 0,632 °C, J+5 1,094 → 1,083, J+10 1,497 →
+  1,495 ; Brier proxy J+1 0,0385 → 0,0360, J+7 0,0723 → 0,0812. Persistance inchangée (déjà bien alignée).
+  Émission 2023-08-20 (run `aa86b2323344`) : q50 = 26,02 ; 26,41 ; 26,49 ; 25,99 ; 24,60 ; 23,27 ; 22,51 ; 22,02 ;
+  21,82 ; 21,77, mesuré 25,75 ; 26,20 ; 26,61 ; 26,82 ; 25,49 ; 23,90 ; 22,41 ; 21,39 ; 20,96 ; 19,55 (MAE 0,68 °C).
+  Les q50 cités plus haut (25,59 ; 25,97 ; …) sont ceux de l'ancien alignement, faux d'un jour.
+- **Épisodes avec hystérésis** (`proxy_episodes`) : début au 1er jour > seuil proxy, fin seulement après un jour
+  < seuil − 0,5 °C ou un trou de plus de 3 jours. `onset_clean` = veille mesurée et < seuil − 0,5 °C. Les épisodes à
+  montée lente restent listés (le critère d'acceptation demande une ligne par épisode) mais ne servent pas de
+  chiffre de démonstration.
+- **Délai** = plus grand h tel que `p_proxy ≥ 0,5` à toutes les échéances 1…h (une alerte isolée ne compte plus),
+  avec à côté les fausses alertes et alertes de la méthode à cette échéance (vue `proxy_alerts`).
+- **Résultat honnête** : l'épisode du 14 au 25 août 2023 (montée nette) n'est anticipé ni par Timestral ni par la
+  persistance (délai 0). Le chiffre « 7 jours contre 4 » est retiré du README.
+- Lignes de `amont.forecasts` créées avant 2026-12-05 13:55 UTC : alignement faux, conservées (ajout seul). Le J3
+  doit lire le dernier `run_id`.

@@ -1,7 +1,7 @@
 """Backtest à origine glissante : Timestral (un seul lot) contre la persistance, puis scores en SQL.
 
 Émissions : chaque jour du 1er juin au 30 septembre des étés demandés. Contexte : 365 jours < issue_date.
-Covariable : GFS previous_day1 sur le contexte, previous_day(h+1) sur l'horizon (run émis la veille de D).
+Covariable : GFS previous_day1 sur le contexte, previous_day(h+1) sur l'horizon (run émis la veille de D, position du jour D+h).
 Persistance : dernière mesure avant D, répétée sur les 10 échéances (21 quantiles égaux, p = 0 ou 1).
 Les scores (MAE, pinball, Brier) sont calculés par ClickHouse (sql/views.sql) ; les fonctions Python ci-dessous
 servent de référence aux tests.

@@ -93,12 +93,13 @@ def test_known_covariate_fills_context_with_previous_day1_without_leak():
         (issue + timedelta(days=1), 2): 30.0,  # h=1 → previous_day2
     }
     row = forecast.build_known_covariate(idx, issue, ctx_days, horizon=10)
-    assert len(row) == 3 + 10
+    assert len(row) == 3 + 11
     assert row[0] == pytest.approx(21.0)
     assert math.isnan(row[1])  # pas de previous_day1 ce jour-là → NaN, jamais 0
     assert row[2] == pytest.approx(23.0)
-    assert row[3] == pytest.approx(30.0)
-    assert 99.0 not in row and 77.0 not in row
+    assert row[3] == pytest.approx(99.0)  # pas 0 = jour D : previous_day1 (run émis D-1, connu à D)
+    assert row[4] == pytest.approx(30.0)  # pas 1 = D+1 : previous_day2
+    assert 77.0 not in row
 
 
 def test_known_covariate_context_is_mostly_filled_on_real_data():
