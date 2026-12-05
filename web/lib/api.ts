@@ -4,17 +4,25 @@ import { mockRun } from "./mock";
 // Brancher le back : définir NEXT_PUBLIC_API_URL dans .env.local (ex. http://localhost:8000)
 const API = process.env.NEXT_PUBLIC_API_URL;
 
-export const isLive = () => Boolean(API);
+let offline = false;
+export const isLive = () => Boolean(API) && !offline;
 
 /** POST {API}/run  body {date, client}  ->  { sites: [...] }  (format dans lib/types.ts) */
 export async function getRun(date: string, client: Client): Promise<Run> {
   if (!API) return mockRun(date, client);
-  const r = await fetch(`${API}/run`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ date, client }),
-  });
-  if (!r.ok) throw new Error(`Back : ${r.status}`);
-  return r.json();
+  try {
+    const r = await fetch(`${API}/run`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, client }),
+    });
+    if (!r.ok) throw new Error(`Back : ${r.status}`);
+    offline = false;
+    return r.json();
+  } catch {
+    // back-end injoignable : on reste utilisable sur les données simulées, et l'en-tête le dit
+    offline = true;
+    return mockRun(date, client);
+  }
 }
 
 /** POST {API}/decision -> INSERT ClickHouse decisions */
