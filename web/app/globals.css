@@ -70,3 +70,13 @@ body { font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: a
 .rise { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes barin { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 .bar-in { transform-origin: left; animation: barin .9s cubic-bezier(.2, .7, .2, 1) both; }
+
+/* --- immersion --- */
+@keyframes slidel { from { opacity: 0; transform: translateX(-28px) } to { opacity: 1; transform: none } }
+@keyframes slider { from { opacity: 0; transform: translateX(28px) } to { opacity: 1; transform: none } }
+@keyframes slideu { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: none } }
+.in-l { animation: slidel .7s cubic-bezier(.2, .7, .2, 1) both; }
+.in-r { animation: slider .7s cubic-bezier(.2, .7, .2, 1) both; }
+.in-u { animation: slideu .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes scan { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
+.scan { animation: scan 1.2s ease-in-out infinite; }
