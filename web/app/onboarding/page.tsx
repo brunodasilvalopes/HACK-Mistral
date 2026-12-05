@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import RiskMap from "@/components/RiskMap";
 import { Btn, Chip, Field, Icon, IconBtn, Logo, Select, Toggle, type IconName, type Tone } from "@/components/kit";
 import { mockRun } from "@/lib/mock";
 import { DEFAULT_CLIENT, type Client } from "@/lib/types";
@@ -68,7 +67,7 @@ export default function Onboarding() {
           {STEPS.map((s, i) => (
             <span key={s.key} className="flex items-center gap-1.5">
               {i > 0 && <span className="text-muted">–</span>}
-              <button onClick={() => go(i)} className={`transition-opacity ${i <= step ? "opacity-100" : "opacity-40 hover:opacity-70"}`}><Chip tone={s.tone} size="lg">{s.title}</Chip></button>
+              <button onClick={() => go(i)} className="transition-all duration-300"><Chip tone={i === step ? "black" : i < step ? "white" : "gray"} size="lg">{i < step && <Icon name="check" size={13} />}{s.title}</Chip></button>
             </span>
           ))}
         </div>
@@ -92,7 +91,7 @@ export default function Onboarding() {
                 className={`text-left rounded-[14px] p-4 flex flex-col gap-4 transition-all duration-200 ${cur ? "bg-white shadow-soft" : "bg-soft hover:bg-[#ECEDEF]"}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-[17px] font-semibold tracking-[-0.01em] ${cur ? "text-ink" : "text-muted"}`}>{s.title}</span>
-                  <Chip tone={done ? "green" : cur ? "sky" : "gray"} size="sm">{done ? "Terminé" : cur ? "En cours" : "À faire"}</Chip>
+                  <Chip tone={done ? "lime" : cur ? "black" : "gray"} size="sm">{done ? "Terminé" : cur ? "En cours" : "À faire"}</Chip>
                 </div>
                 <div className="flex items-center gap-2 text-[12px] text-muted"><Icon name={s.icon} size={14} />{s.sub}</div>
               </button>
@@ -147,7 +146,7 @@ export default function Onboarding() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Field label="E-mail équipe infra" icon="mail" value={c.infra_email} onChange={(v) => set("infra_email", v)} type="email" className="md:col-span-2" />
               <div className="md:col-span-2 rounded-[12px] border border-line p-4 flex items-center gap-4">
-                <span className="size-10 rounded-[10px] bg-violet-soft text-violet grid place-items-center"><Icon name="bolt" /></span>
+                <span className="size-10 rounded-[10px] bg-soft text-ink grid place-items-center"><Icon name="bolt" /></span>
                 <div className="flex-1">
                   <p className="text-[13.5px] font-medium">J&apos;ai un agrégateur d&apos;effacement</p>
                   <p className="text-[12px] text-muted">Amont pourra proposer {Math.round(c.mw * 0.2)} MW d&apos;effacement les jours de pic.</p>
@@ -189,13 +188,17 @@ export default function Onboarding() {
 
         {/* aperçu en direct */}
         <aside className="hidden xl:flex flex-col gap-3">
-          <div className="relative rounded-[16px] bg-panel overflow-hidden h-[330px]">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_50%,rgba(255,255,255,.7),rgba(255,255,255,0)_70%)]" />
-            <div className="absolute inset-0"><RiskMap sites={sites} client={c} mode="2d" compact /></div>
-            <span className="absolute left-4 top-4 text-[13px] font-semibold">Votre site sur la carte</span>
+          <div className="relative rounded-[16px] overflow-hidden h-[300px] bg-[#2B2D31] text-white">
+            <img src="/login.jpg" alt="" aria-hidden="true" className="kenburns absolute inset-0 w-full h-full object-cover object-[62%_center] grayscale" />
+            <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,14,16,.8)_0%,rgba(14,14,16,.1)_60%)]" />
+            <div className="absolute left-5 right-5 bottom-5 flex flex-col gap-1">
+              <span className="text-[12px] text-white/60">Centrale la plus à risque</span>
+              <span className="text-[22px] font-semibold tracking-[-0.02em]">{worst.site} · {Math.round(worst.event.p_shutdown * 100)}%</span>
+              <span className="text-[12.5px] text-white/70">{worst.river} · surcoût possible +{eur(worst.cost.without)} pour {c.name}</span>
+            </div>
           </div>
           <div className="card p-5 flex flex-col gap-4">
-            <div className="flex items-center justify-between"><span className="text-[15px] font-semibold">Exposition</span><Chip tone="violet">{c.city}</Chip></div>
+            <div className="flex items-center justify-between"><span className="text-[15px] font-semibold">Exposition</span><Chip tone="gray">{c.city}</Chip></div>
             <div className="grid grid-cols-3 gap-3">
               {[["Conso", `${c.mw} MW`], ["Prix fixe", `${c.covered_pct} %`], ["Exposé", `${exposed} MW`]].map(([k, v]) => (
                 <div key={k} className="rounded-[10px] bg-soft p-3"><p className="text-[11.5px] text-muted">{k}</p><p className="text-[17px] font-semibold tabular mt-1">{v}</p></div>
@@ -203,12 +206,12 @@ export default function Onboarding() {
             </div>
             <div className="h-2 rounded-full bg-soft overflow-hidden flex">
               <span className="h-full bg-black transition-all duration-500" style={{ width: `${c.covered_pct}%` }} />
-              <span className="h-full bg-orange transition-all duration-500" style={{ width: `${100 - c.covered_pct}%` }} />
+              <span className="h-full bg-lime transition-all duration-500" style={{ width: `${100 - c.covered_pct}%` }} />
             </div>
             <div className="flex justify-between text-[11.5px] text-muted"><span>Protégé par le contrat</span><span>Exposé au marché</span></div>
             <div className="border-t border-line pt-4 flex items-center justify-between">
               <div><p className="text-[11.5px] text-muted">Pire scénario actuel · {worst.site}</p><p className="text-[20px] font-semibold tabular">+{eur(worst.cost.without)}</p></div>
-              <Chip tone="orange">{Math.round(worst.event.p_shutdown * 100)} % de risque</Chip>
+              <Chip tone="black">{Math.round(worst.event.p_shutdown * 100)} % de risque</Chip>
             </div>
           </div>
         </aside>

@@ -97,7 +97,7 @@ export const IconBtn = ({ icon, onClick, active = false, label, className = "", 
 );
 
 /* ============ Puces ============ */
-export type Tone = "yellow" | "lime" | "violet" | "green" | "orange" | "sky" | "gray" | "red";
+export type Tone = "yellow" | "lime" | "violet" | "green" | "orange" | "sky" | "gray" | "red" | "black" | "white";
 const CHIP: Record<Tone, string> = {
   yellow: "bg-yellow text-ink",
   lime: "bg-lime text-ink",
@@ -107,6 +107,8 @@ const CHIP: Record<Tone, string> = {
   sky: "bg-[#E2F2FB] text-sky-ink",
   gray: "bg-soft text-muted",
   red: "bg-[#FDE2E2] text-[#B23B3B]",
+  black: "bg-black text-white",
+  white: "bg-white text-ink border border-line",
 };
 export const Chip = ({ tone, children, size = "md", className = "" }: { tone: Tone; children: ReactNode; size?: "sm" | "md" | "lg"; className?: string }) => (
   <span className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium whitespace-nowrap ${size === "lg" ? "h-8 px-3 text-[14px]" : size === "sm" ? "h-5 px-1.5 text-[10.5px]" : "h-6 px-2.5 text-[12px]"} ${CHIP[tone]} ${className}`}>{children}</span>

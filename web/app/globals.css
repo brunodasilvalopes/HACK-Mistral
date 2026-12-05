@@ -56,3 +56,17 @@ body { font-family: var(--font-sans); font-size: 13px; -webkit-font-smoothing: a
   .no-print { display: none !important; }
   html, body { background: #fff; }
 }
+
+/* --- dashboard minimal --- */
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1 } to { stroke-dasharray: 1; stroke-dashoffset: 0 } }
+.chart-draw { animation: draw 1.1s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes chartfade { from { opacity: 0 } to { opacity: 1 } }
+.chart-fade { animation: chartfade .6s ease both; animation-delay: .4s; }
+@keyframes pingsvg { 0% { transform: scale(.6); opacity: .35 } 100% { transform: scale(1.8); opacity: 0 } }
+.ping-svg { transform-box: fill-box; transform-origin: center; animation: pingsvg 1.8s ease-out infinite; }
+@keyframes kenburns { from { transform: scale(1.04) translate3d(0, 0, 0) } to { transform: scale(1.12) translate3d(-1.5%, -1%, 0) } }
+.kenburns { animation: kenburns 24s ease-in-out infinite alternate; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+.rise { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes barin { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.bar-in { transform-origin: left; animation: barin .9s cubic-bezier(.2, .7, .2, 1) both; }
