@@ -10,7 +10,7 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 /* ---------- palette ---------- */
 const C = {
   bg: "#F6F5F2", soft: "#F4F3EF", line: "#E9E7E2", ink: "#23221F", ink2: "#55534E", muted: "#8E8B84",
-  brand: "#23221F", brandSoft: "#F1EFEA", sun: "#F0A35E", sunSoft: "#FFF4EA", heat: "#E4723A", heatSoft: "#FCEDE3",
+  brand: "#23221F", brandSoft: "#F1EFEA", sun: "#23221F", sunSoft: "#F1EFEA", heat: "#23221F", heatSoft: "#F1EFEA",
   ok: "#23221F", okSoft: "#F1EFEA", neg: "#C2452D", lime: "#C6F25B",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
@@ -242,9 +242,6 @@ export default function Dashboard() {
                     <img src="/golfech.jpg" alt={`Centrale nucléaire de ${top.site}`} className="absolute inset-0 w-full h-full object-cover object-[46%_45%] scale-[1.12] origin-[46%_45%]" />
                     <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(20,19,17,0) 35%, rgba(20,19,17,.72) 100%)" }} />
                     <div className="absolute left-6 right-6 bottom-8 text-white flex flex-col gap-2">
-                      <span className="self-start h-7 px-2.5 rounded-[7px] text-[12px] font-medium inline-flex items-center gap-2 bg-white/15 backdrop-blur-md border border-white/20">
-                        <span className="size-1.5 rounded-full" style={{ background: calm ? C.lime : C.heat }} />{calm ? "Production normale" : `Risque d'arrêt ${pct(top.event.p_shutdown)} · ${frDate(top.event.date)}`}
-                      </span>
                       <h2 className="text-[40px] md:text-[48px] font-semibold tracking-[-0.035em] leading-none">{top.site}</h2>
                       <p className="text-[14.5px] text-white/85 max-w-[560px] leading-relaxed">
                         {calm ? <>Pas de risque d&apos;arrêt sur {nDays} jours : le prix de l&apos;électricité reste stable.</>
