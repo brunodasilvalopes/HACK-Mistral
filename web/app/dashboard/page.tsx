@@ -10,7 +10,7 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 /* ---------- palette ---------- */
 const C = {
   bg: "#F7F7F5", soft: "#F5F5F3", line: "#E8E8E5", ink: "#111111", ink2: "#444444", muted: "#8A8A86",
-  brand: "#111111", brandSoft: "#FFF4C2", sun: "#F5C518", sunSoft: "#FFF8D9", heat: "#C99700", heatSoft: "#FFF1B8",
+  brand: "#111111", brandSoft: "#F1F1EF", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
   ok: "#111111", okSoft: "#F1F1EF", neg: "#111111",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
@@ -19,7 +19,7 @@ type View = "price" | "agents" | "plan" | "proof" | "history";
 const shortDay = (iso: string) => { const s = new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""); return s[0].toUpperCase() + s.slice(1); };
 const dm = (iso: string) => { const d = new Date(iso + "T12:00:00"); return `${d.getDate()}/${d.getMonth() + 1}`; };
 const level = (price: number, contract: number) => (price >= contract * 1.75 ? 2 : price >= contract * 1.3 ? 1 : 0);
-const LEVEL = [{ label: "Normal", col: C.ok, bg: C.soft }, { label: "Élevé", col: "#B7861A", bg: C.sunSoft }, { label: "Très élevé", col: C.heat, bg: C.heatSoft }];
+const LEVEL = [{ label: "Normal", col: C.ok, bg: C.soft }, { label: "Élevé", col: "#555555", bg: C.sunSoft }, { label: "Très élevé", col: C.heat, bg: C.heatSoft }];
 
 type Log = { t: string; who: string; text: string; ok?: boolean };
 
@@ -238,7 +238,7 @@ export default function Dashboard() {
             {view === "price" && (
               <>
                 {/* l'essentiel */}
-                <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#F3E3A0", background: calm ? C.soft : "linear-gradient(135deg,#FFFBEA,#FFFFFF 60%)", animationDelay: "40ms" }}>
+                <section className="rise rounded-[16px] border p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8 items-center" style={{ borderColor: calm ? C.line : "#E8E8E5", background: calm ? C.soft : "linear-gradient(135deg,#FAFAF8,#FFFFFF 60%)", animationDelay: "40ms" }}>
                   <div className="flex flex-col gap-3">
                     <span className="inline-flex items-center gap-2 self-start h-7 px-2.5 rounded-[7px] text-[12.5px] font-medium" style={calm ? { background: C.okSoft, color: C.ok } : { background: C.heatSoft, color: C.heat }}>
                       <span className="relative size-2"><span className="absolute inset-0 rounded-full" style={{ background: calm ? C.ok : C.heat }} />{!calm && <span className="absolute inset-0 rounded-full ping" style={{ background: C.heat }} />}</span>
@@ -364,7 +364,7 @@ export default function Dashboard() {
                       {logs.map((l, i) => (
                         <div key={i} className="fade flex gap-3">
                           <span className="text-white/35 shrink-0">{l.t}</span>
-                          <span className="shrink-0 w-[92px]" style={{ color: l.who === "critic" ? C.sun : l.who === "langfuse" ? "#F5C518" : "#FFFFFF" }}>{l.who}</span>
+                          <span className="shrink-0 w-[92px]" style={{ color: l.who === "critic" ? "#BBBBBB" : "#FFFFFF" }}>{l.who}</span>
                           <span className="text-white/85 break-words min-w-0">{l.text}</span>
                         </div>
                       ))}
@@ -411,7 +411,7 @@ export default function Dashboard() {
                                 {!validated ? (
                                   <button role="checkbox" aria-checked={on} aria-label={a.title} onClick={() => setChecked((c) => ({ ...c, [key(i)]: !on }))} className="size-5 rounded-[5px] border grid place-items-center shrink-0"
                                     style={on ? { background: C.brand, borderColor: C.brand, color: "#fff" } : { borderColor: "#CFCEC8" }}>{on && <Icon name="check" size={12} stroke={2.6} />}</button>
-                                ) : <span className="size-5 rounded-full grid place-items-center shrink-0" style={{ background: sent ? C.okSoft : C.sunSoft, color: sent ? C.ok : "#B7861A" }}><Icon name={sent ? "check" : "send"} size={11} /></span>}
+                                ) : <span className="size-5 rounded-full grid place-items-center shrink-0" style={{ background: sent ? C.okSoft : C.sunSoft, color: sent ? C.ok : "#555555" }}><Icon name={sent ? "check" : "send"} size={11} /></span>}
                                 <span className={`flex-1 min-w-0 ${on ? "" : "opacity-45"}`}>
                                   <span className="block text-[15px] font-medium">{a.title}</span>
                                   <span className="block text-[13px] truncate" style={{ color: C.muted }}>{DEST[a.to]} · {addr[a.to]}</span>
