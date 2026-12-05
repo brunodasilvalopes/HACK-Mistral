@@ -12,6 +12,7 @@ const C = {
   bg: "#F6F5F2", soft: "#F4F3EF", line: "#E9E7E2", ink: "#23221F", ink2: "#55534E", muted: "#8E8B84",
   brand: "#23221F", brandSoft: "#F1EFEA", sun: "#23221F", sunSoft: "#F1EFEA", heat: "#23221F", heatSoft: "#F1EFEA",
   ok: "#23221F", okSoft: "#F1EFEA", neg: "#C2452D", lime: "#C6F25B",
+  alert: "#DC3B3B", alertSoft: "#FDEEEE", alertInk: "#9F1F1F", good: "#2E8B57", goodSoft: "#EAF6EF",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
 const DATA_SQL = "SELECT toString(day) AS obs_day, round(temp_mean_c, 2) AS obs_c FROM amont.river_temp_daily FINAL WHERE plant = {plant:String} AND day < {as_of:Date} ORDER BY day DESC LIMIT 7";
@@ -183,7 +184,7 @@ export default function Dashboard() {
                     className={`h-10 px-3 rounded-[10px] flex items-center gap-3 text-[14.5px] transition-colors ${on ? "" : "hover:bg-black/[.03]"}`} style={on ? { background: "#EFEEEA" } : undefined}>
                     <Icon name={it.icon} size={18} stroke={1.5} />
                     <span className="flex-1 text-left">{it.label}</span>
-                    {!!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-[6px] text-[12px] grid place-items-center tabular" style={{ background: "#EAE9E4", color: C.ink2 }}>{it.badge}</span>}
+                    {!!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-[6px] text-[12px] font-semibold grid place-items-center tabular text-white" style={{ background: it.v === "plan" ? C.alert : "#8E8B84" }}>{it.badge}</span>}
                   </button>
                 );
               })}
@@ -205,7 +206,7 @@ export default function Dashboard() {
 
       {/* ================= CONTENU ================= */}
       <div className="flex-1 min-w-0 lg:py-2 lg:pr-2">
-        <main className="min-h-full bg-white lg:rounded-[18px] lg:border" style={{ borderColor: C.line }}>
+        <main className="min-h-full bg-white lg:rounded-[12px] lg:border" style={{ borderColor: C.line }}>
           <div className="lg:hidden h-14 px-4 flex items-center justify-between border-b" style={{ borderColor: C.line }}>
             <span className="flex items-center gap-2" style={{ color: C.brand }}><LogoMark size={18} /><span className="font-semibold">amont</span></span>
             <Menu align="right" width={220} items={[...NAV.flatMap((g) => g.items.map((it) => ({ label: it.label, icon: it.icon, onClick: () => (it.go ? it.go() : setView(it.v!)) }))), { label: "Se déconnecter", icon: "logout" as IconName, onClick: () => { signOut(); router.push("/"); }, danger: true }]}
@@ -236,9 +237,45 @@ export default function Dashboard() {
             {/* =============================== PRIX =============================== */}
             {view === "price" && (
               <>
+                {/* état : alerte, protégé ou calme — visible en premier */}
+                {!calm && !decided && (
+                  <section className="rise mb-5 rounded-[10px] border flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4" style={{ background: C.alertSoft, borderColor: "#F4C7C7", borderLeft: `4px solid ${C.alert}` }}>
+                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.alert }}><Icon name="warning" size={20} stroke={2} /></span>
+                    <div className="flex-1 min-w-[260px]">
+                      <p className="text-[15px] font-semibold" style={{ color: C.alertInk }}>Alerte · hausse du prix dans {peakIdx + 1} jour{peakIdx ? "s" : ""}, action recommandée</p>
+                      <p className="text-[13.5px] mt-0.5" style={{ color: C.ink2 }}>
+                        {top.site} risque de s&apos;arrêter {frDateLong(top.event.date)} ({pct(top.event.p_shutdown)}). Prix attendu {peak.price} €/MWh au lieu de {client.contract_price} €.
+                        {" "}Sans action : <b style={{ color: C.ink }}>+{eur(top.cost.without)}</b>.
+                      </p>
+                    </div>
+                    <button onClick={() => setView("plan")} className="h-10 px-4 rounded-[8px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:brightness-110 transition-all" style={{ background: C.alert }}>
+                      Voir le plan d&apos;action<Icon name="arrowright" size={14} />
+                    </button>
+                  </section>
+                )}
+                {!calm && decided?.action === "validé" && (
+                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: C.goodSoft, borderColor: "#CBE8D6", borderLeft: `4px solid ${C.good}` }}>
+                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.good }}><Icon name="shield" size={20} stroke={2} /></span>
+                    <div className="flex-1"><p className="text-[15px] font-semibold" style={{ color: "#1E5E3A" }}>Vous êtes protégé · plan validé à {decided.at}</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Surcoût ramené à +{eur(top.cost.with)} au lieu de +{eur(top.cost.without)}. Amont continue de surveiller {top.site}.</p></div>
+                  </section>
+                )}
+                {!calm && decided?.action === "refusé" && (
+                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: "#FFF7E8", borderColor: "#F2DDB0", borderLeft: "4px solid #D99A1E" }}>
+                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: "#D99A1E" }}><Icon name="warning" size={20} stroke={2} /></span>
+                    <div className="flex-1"><p className="text-[15px] font-semibold" style={{ color: "#7A5208" }}>Risque non couvert · vous avez choisi de ne rien faire</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Surcoût attendu +{eur(top.cost.without)}. Motif : {decided.reason}.</p></div>
+                    <button onClick={() => setView("plan")} className="h-10 px-4 rounded-[8px] border text-[13.5px] bg-white" style={{ borderColor: "#E6D3A8" }}>Revoir</button>
+                  </section>
+                )}
+                {calm && (
+                  <section className="rise mb-5 rounded-[10px] border flex items-center gap-4 px-5 py-4" style={{ background: C.goodSoft, borderColor: "#CBE8D6", borderLeft: `4px solid ${C.good}` }}>
+                    <span className="size-10 rounded-[8px] grid place-items-center shrink-0 text-white" style={{ background: C.good }}><Icon name="check" size={20} stroke={2.2} /></span>
+                    <div><p className="text-[15px] font-semibold" style={{ color: "#1E5E3A" }}>Tout va bien · aucune hausse prévue sur {nDays} jours</p><p className="text-[13.5px]" style={{ color: C.ink2 }}>Vous pouvez acheter normalement. Amont vous préviendra si la situation change.</p></div>
+                  </section>
+                )}
+
                 {/* la centrale (vraie photo) et ses chiffres */}
                 <section className="rise grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4" style={{ animationDelay: "40ms" }}>
-                  <div className="relative rounded-[20px] overflow-hidden min-h-[340px] lg:min-h-[380px] bg-[#C9D2D6]">
+                  <div className="relative rounded-[10px] overflow-hidden min-h-[340px] lg:min-h-[380px] bg-[#C9D2D6]">
                     <img src="/golfech.jpg" alt={`Centrale nucléaire de ${top.site}`} className="absolute inset-0 w-full h-full object-cover object-[46%_45%] scale-[1.12] origin-[46%_45%]" />
                     <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(20,19,17,0) 35%, rgba(20,19,17,.72) 100%)" }} />
                     <div className="absolute left-6 right-6 bottom-8 text-white flex flex-col gap-2">
@@ -250,8 +287,8 @@ export default function Dashboard() {
                     </div>
                     <span className="absolute bottom-3 right-4 text-[10.5px] text-white/55">Photo : John Seb Barber · CC BY 2.0</span>
                   </div>
-                  <div className="rounded-[20px] border flex flex-col" style={{ borderColor: C.line }}>
-                    <div className="px-5 py-4 text-[14px] font-medium border-b rounded-t-[20px]" style={{ background: C.soft, borderColor: C.line }}>Centrale surveillée · {top.river}</div>
+                  <div className="rounded-[10px] border flex flex-col" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 text-[14px] font-medium border-b rounded-t-[10px]" style={{ background: C.soft, borderColor: C.line }}>Centrale surveillée · {top.river}</div>
                     {[
                       ["Eau aujourd'hui", deg(top.temp_now), false],
                       ["Pic prévu", deg(Math.max(...top.days.map((x) => x.q50))), Math.max(...top.days.map((x) => x.q50)) > top.threshold_c],
@@ -276,31 +313,32 @@ export default function Dashboard() {
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
-                {/* prix jour par jour, même style que le reste */}
-                <section className="rise mt-6 rounded-[20px] border" style={{ borderColor: C.line, animationDelay: "240ms" }}>
-                  <div className="px-5 py-4 flex flex-wrap items-baseline justify-between gap-2 border-b rounded-t-[20px]" style={{ background: C.soft, borderColor: C.line }}>
-                    <span className="text-[14px] font-medium">Prix des {nDays} prochains jours</span>
-                    <span className="text-[12.5px]" style={{ color: C.muted }}>€/MWh · votre contrat {client.contract_price} €</span>
+                {/* prix jour par jour : ligne continue, jours chers en rouge */}
+                <section className="rise mt-8" style={{ animationDelay: "240ms" }}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                    <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Prix des {nDays} prochains jours</h2>
+                    <span className="text-[12.5px] flex items-center gap-3" style={{ color: C.muted }}>
+                      <span className="flex items-center gap-1.5"><span className="w-3 h-[3px]" style={{ background: C.alert }} />à éviter</span>€/MWh · contrat {client.contract_price} €
+                    </span>
                   </div>
-                  <div className="p-4 overflow-x-auto">
-                    <div className="grid gap-2 min-w-[620px]" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))` }}>
+                  <div className="overflow-x-auto rounded-[10px] border" style={{ borderColor: C.line }}>
+                    <div className="grid min-w-[620px]" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))` }}>
                       {priceDays.map((d, i) => {
-                        const on = i === day, L = LEVEL[d.lvl];
+                        const on = i === day, bad = d.lvl === 2;
                         return (
                           <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
-                            className="rounded-[12px] border px-3 py-3 flex flex-col gap-1.5 text-left bg-white transition-colors hover:border-[#C9C5BC]"
-                            style={{ borderColor: on ? C.ink : C.line, borderWidth: on ? 1.5 : 1 }}>
+                            className="relative px-3 pt-4 pb-3 flex flex-col gap-1 text-left border-l first:border-l-0 transition-colors hover:bg-[#FAF9F6]"
+                            style={{ borderColor: C.line, background: on ? C.soft : bad ? "#FFF8F8" : "#fff" }}>
+                            <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: bad ? C.alert : d.lvl === 1 ? "#E9B949" : "transparent" }} />
                             <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {dm(d.date)}</span>
-                            <span className="text-[19px] font-semibold tracking-[-0.02em] tabular leading-none" style={{ color: d.lvl === 2 ? C.heat : C.ink }}>{d.price} €</span>
-                            <span className="text-[11px] flex items-center gap-1.5 whitespace-nowrap" style={{ color: C.ink2 }}>
-                              <span className="size-1.5 rounded-full shrink-0" style={{ background: d.lvl === 2 ? C.heat : d.lvl === 1 ? "#C9C5BC" : C.lime }} />{L.label}
-                            </span>
+                            <span className="text-[18px] font-semibold tracking-[-0.02em] tabular">{d.price} €</span>
+                            <span className="text-[11px] whitespace-nowrap font-medium" style={{ color: bad ? C.alertInk : d.lvl === 1 ? "#8A6510" : C.muted }}>{bad ? "À éviter" : d.lvl === 1 ? "Élevé" : "Normal"}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                  <p className="px-5 pb-4 text-[13px]" style={{ color: C.ink2 }}>
+                  <p className="text-[13px] mt-3" style={{ color: C.ink2 }}>
                     <b>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
                   </p>
                 </section>
@@ -311,7 +349,7 @@ export default function Dashboard() {
             {view === "agents" && (
               <>
                 <section className="rise grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4">
-                  <div className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+                  <div className="rounded-[10px] border overflow-hidden" style={{ borderColor: C.line }}>
                     <div className="px-5 py-4 text-[15px] font-medium border-b flex justify-between" style={{ background: C.soft, borderColor: C.line }}>Pipeline<span className="text-[12.5px] font-normal" style={{ color: C.muted }}>ordre imposé par le code</span></div>
                     {["Orchestrateur", "Données (SQL)", "Prévision Timestral", "Critique", "Rédacteur", "Langfuse"].map((n, i) => {
                       const done = step > i, active = analysing && step === i;
@@ -326,7 +364,7 @@ export default function Dashboard() {
                       );
                     })}
                   </div>
-                  <div className="rounded-[14px] overflow-hidden flex flex-col min-h-[360px]" style={{ background: "#141413" }}>
+                  <div className="rounded-[10px] overflow-hidden flex flex-col min-h-[360px]" style={{ background: "#141413" }}>
                     <div className="px-5 py-3.5 flex items-center justify-between text-[13px] border-b border-white/10 text-white/80">
                       <span className="flex items-center gap-2">{analysing ? "Analyse en cours…" : logs.length ? `Terminé · ${lastRun}` : "En attente"}</span>
                       <span className="font-mono text-[12px] text-white/45">bin/amont ask --as-of {date}</span>
@@ -350,7 +388,7 @@ export default function Dashboard() {
                   </div>
                 </section>
                 {!analysing && logs.length > 0 && (
-                  <section className="rise mt-5 rounded-[14px] border p-5 flex flex-wrap items-center gap-4" style={{ borderColor: C.line }}>
+                  <section className="rise mt-5 rounded-[10px] border p-5 flex flex-wrap items-center gap-4" style={{ borderColor: C.line }}>
                     <span className="flex-1 min-w-[260px] text-[15px]">
                       {calm ? <>Décision : <b>pas de risque</b>, aucune action.</> : <>Décision : <b style={{ color: C.heat }}>{pct(top.event.p_shutdown)} de risque sur {top.site}</b> {frDateLong(top.event.date)} · sans rien faire +{eur(top.cost.without)} · avec le plan +{eur(top.cost.with)} · économie {eur(top.cost.savings)} ({eur(top.cost.savings_min)} – {eur(top.cost.savings_max)})</>}
                     </span>
@@ -370,8 +408,8 @@ export default function Dashboard() {
                   <Stat label="Vous économisez" value={calm ? "0 €" : eur(top.cost.savings)} sub={`fourchette ${eur(top.cost.savings_min)} – ${eur(top.cost.savings_max)}`} accent />
                 </div>
                 <Section title={validated ? "Messages prêts" : "Actions recommandées"} delay={100}>
-                  <div className="rounded-[14px] border" style={{ borderColor: C.line }}>
-                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b text-[14px] rounded-t-[14px]" style={{ background: C.soft, borderColor: C.line }}>
+                  <div className="rounded-[10px] border" style={{ borderColor: C.line }}>
+                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b text-[14px] rounded-t-[10px]" style={{ background: C.soft, borderColor: C.line }}>
                       <span className="font-medium">{calm ? "Aucune action nécessaire" : `${top.site} · ${frDateLong(top.event.date)}`}</span>
                       <span style={{ color: C.muted }}>{validated ? "Envoi en sandbox : rien ne part réellement" : "Rien ne part sans votre validation"}</span>
                     </div>
@@ -428,7 +466,7 @@ export default function Dashboard() {
                   <Stat label="Durée du backtest" value="13 s" sub="dont 12,8 s de Timestral-28M" />
                 </div>
                 <Section title="Backtest sur données non vues" delay={100}>
-                  <div className="rounded-[14px] border overflow-x-auto" style={{ borderColor: C.line }}>
+                  <div className="rounded-[10px] border overflow-x-auto" style={{ borderColor: C.line }}>
                     <table className="w-full min-w-[560px] text-[14px]">
                       <thead><tr className="text-left text-[13px]" style={{ background: C.soft, color: C.ink2 }}>{["Échéance", "MAE Timestral", "MAE persistance", "Brier Timestral", "Brier persistance"].map((h) => <th key={h} className="font-medium px-5 py-3.5">{h}</th>)}</tr></thead>
                       <tbody>
@@ -450,7 +488,7 @@ export default function Dashboard() {
 
             {/* =============================== HISTORIQUE =============================== */}
             {view === "history" && (
-              <div className="rise rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+              <div className="rise rounded-[10px] border overflow-hidden" style={{ borderColor: C.line }}>
                 {decisions.length === 0 && outbox.length === 0 ? <p className="px-5 py-10 text-center text-[14px]" style={{ color: C.muted }}>Aucune décision pour l&apos;instant.</p> : (
                   <>
                     {outbox.map((o) => (
@@ -479,7 +517,7 @@ export default function Dashboard() {
       {openMsg !== null && top.actions[openMsg] && (
         <div className="fixed inset-0 z-[60] grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={top.actions[openMsg].title}>
           <button className="fade absolute inset-0 bg-black/25 cursor-default" onClick={() => setOpenMsg(null)} aria-label="Fermer" />
-          <div className="pop relative w-full max-w-[520px] bg-white rounded-[16px] border p-6 flex flex-col gap-4 shadow-pop" style={{ borderColor: C.line }}>
+          <div className="pop relative w-full max-w-[520px] bg-white rounded-[10px] border p-6 flex flex-col gap-4 shadow-pop" style={{ borderColor: C.line }}>
             <div className="flex items-start justify-between gap-4">
               <div><p className="text-[13px]" style={{ color: C.muted }}>{DEST[top.actions[openMsg].to]} · {addr[top.actions[openMsg].to]}</p><h3 className="text-[19px] font-semibold mt-1">{top.actions[openMsg].title}</h3></div>
               <button onClick={() => setOpenMsg(null)} aria-label="Fermer" className="size-8 rounded-[8px] border grid place-items-center" style={{ borderColor: C.line }}><Icon name="x" size={13} /></button>
@@ -517,7 +555,7 @@ function Section({ title, children, delay = 0, right }: { title: string; childre
 }
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-[14px] border overflow-hidden" style={{ borderColor: C.line }}>
+    <div className="rounded-[10px] border overflow-hidden" style={{ borderColor: C.line }}>
       <div className="px-5 py-4 text-[15px] font-medium border-b" style={{ background: C.soft, borderColor: C.line }}>{title}</div>
       <div className="p-5">{children}</div>
     </div>
@@ -525,7 +563,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 function Stat({ label, value, sub, accent = false }: { label: string; value: string; sub: string; accent?: boolean }) {
   return (
-    <div className="rounded-[14px] border p-5 flex flex-col gap-2 bg-white" style={{ borderColor: accent ? C.ink : C.line }}>
+    <div className="rounded-[10px] border p-5 flex flex-col gap-2 bg-white" style={{ borderColor: accent ? C.ink : C.line }}>
       <span className="flex items-center gap-2 text-[13.5px]" style={{ color: accent ? C.ink : C.muted }}>
         {accent && <span className="size-2 rounded-full" style={{ background: C.lime }} />}{label}
       </span>
@@ -538,7 +576,7 @@ function Stat({ label, value, sub, accent = false }: { label: string; value: str
 /* Petit widget granuleux (dégradé chaud, grain, motif de carrés arrondis). */
 function GrainCard({ tone, kicker, value, sub, action }: { tone: "warm" | "sand" | "cool"; kicker: string; value: string; sub: string; action?: { label: string; onClick: () => void } }) {
   return (
-    <div className={`grain ${tone === "warm" ? "" : tone} rounded-[22px] min-h-[200px] p-5 flex flex-col justify-end gap-1`}>
+    <div className={`grain ${tone === "warm" ? "" : tone} rounded-[10px] min-h-[200px] p-5 flex flex-col justify-end gap-1`}>
       <div className="grain-fade absolute inset-x-0 bottom-0 h-2/3 -z-[1]" />
       {action && (
         <button onClick={action.onClick} aria-label={action.label} title={action.label}

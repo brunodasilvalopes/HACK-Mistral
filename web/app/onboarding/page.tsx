@@ -6,7 +6,7 @@ import { DEFAULT_CLIENT, type Client } from "@/lib/types";
 import { CITIES, SUPPLIERS, loadClient, loadSession, saveClient, saveSession } from "@/lib/store";
 
 const isMail = (s: string) => /^\S+@\S+\.\S+$/.test(s);
-const inputCls = "h-11 px-3.5 rounded-[10px] border border-[#E9E7E2] bg-white text-[14.5px] outline-none focus:border-[#23221F] transition-colors w-full";
+const inputCls = "h-11 px-3.5 rounded-[8px] border border-[#E9E7E2] bg-white text-[14.5px] outline-none focus:border-[#23221F] transition-colors w-full";
 
 function F({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
@@ -46,7 +46,7 @@ export default function Onboarding() {
     <div className="min-h-screen bg-white text-[#23221F]">
       <header className="h-16 px-6 md:px-14 flex items-center justify-between">
         <button onClick={() => router.push("/")} className="flex items-center gap-2.5" aria-label="Accueil"><LogoMark size={22} /><span className="text-[18px] font-semibold tracking-[-0.01em]">amont</span></button>
-        <button onClick={() => router.push(editing ? "/dashboard" : "/")} className="h-9 px-3.5 rounded-[10px] border border-[#E9E7E2] text-[13.5px] hover:border-[#23221F] transition-colors">{editing ? "Retour au dashboard" : "Annuler"}</button>
+        <button onClick={() => router.push(editing ? "/dashboard" : "/")} className="h-9 px-3.5 rounded-[8px] border border-[#E9E7E2] text-[13.5px] hover:border-[#23221F] transition-colors">{editing ? "Retour au dashboard" : "Annuler"}</button>
       </header>
 
       <form onSubmit={save} noValidate className="fade max-w-[720px] mx-auto px-6 py-10 flex flex-col gap-10">
@@ -93,7 +93,7 @@ export default function Onboarding() {
 
         {err && <p className="text-[13.5px] text-[#C2452D] -mt-4" role="alert">{err}</p>}
         <div className="flex items-center justify-end gap-3 border-t border-[#E9E7E2] pt-6">
-          <button type="submit" disabled={saving} className="h-11 px-6 rounded-[10px] bg-[#23221F] text-white text-[14.5px] font-medium inline-flex items-center gap-2 hover:bg-[#3A3935] transition-colors disabled:opacity-70">
+          <button type="submit" disabled={saving} className="h-11 px-6 rounded-[8px] bg-[#23221F] text-white text-[14.5px] font-medium inline-flex items-center gap-2 hover:bg-[#3A3935] transition-colors disabled:opacity-70">
             {saving ? <><Icon name="refresh" className="spin" />Enregistrement…</> : <>{editing ? "Enregistrer" : "Accéder au dashboard"}<Icon name="arrowright" size={15} /></>}
           </button>
         </div>

@@ -37,15 +37,15 @@ export default function Login() {
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] text-[#55534E]">E-mail</span>
             <input type="email" name="email" value={email} onChange={(e) => { setEmail(e.target.value); setErr(""); }}
-              className="h-11 px-3.5 rounded-[10px] border border-[#E9E7E2] text-[14.5px] outline-none focus:border-[#23221F] transition-colors" />
+              className="h-11 px-3.5 rounded-[8px] border border-[#E9E7E2] text-[14.5px] outline-none focus:border-[#23221F] transition-colors" />
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="text-[13px] text-[#55534E]">Mot de passe</span>
             <input type="password" name="password" value={password} onChange={(e) => { setPassword(e.target.value); setErr(""); }}
-              className="h-11 px-3.5 rounded-[10px] border border-[#E9E7E2] text-[14.5px] outline-none focus:border-[#23221F] transition-colors" />
+              className="h-11 px-3.5 rounded-[8px] border border-[#E9E7E2] text-[14.5px] outline-none focus:border-[#23221F] transition-colors" />
           </label>
           {err && <p className="text-[13px] text-[#C2452D] -mt-2" role="alert">{err}</p>}
-          <button type="submit" disabled={loading} className="h-11 rounded-[10px] bg-[#23221F] text-white text-[14.5px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#3A3935] active:scale-[.99] transition-all disabled:opacity-70">
+          <button type="submit" disabled={loading} className="h-11 rounded-[8px] bg-[#23221F] text-white text-[14.5px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#3A3935] active:scale-[.99] transition-all disabled:opacity-70">
             {loading ? <><Icon name="refresh" className="spin" />Connexion…</> : "Se connecter"}
           </button>
           <div className="flex items-center justify-between text-[13.5px]">
@@ -57,7 +57,7 @@ export default function Login() {
       </div>
 
       <div className="hidden lg:block p-4">
-        <div className="grain h-full rounded-[28px] flex flex-col justify-end">
+        <div className="grain h-full rounded-[14px] flex flex-col justify-end">
           <div className="grain-fade absolute inset-x-0 bottom-0 h-1/2 -z-[1]" />
           <div className="p-10 flex flex-col gap-4 max-w-[520px]">
             <span className="size-16 rounded-full bg-white text-[#23221F] grid place-items-center"><LogoMark size={22} /></span>
