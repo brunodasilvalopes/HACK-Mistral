@@ -37,8 +37,22 @@ vérifie ClickHouse **avant** de lancer Timestral, pour ne pas calculer une pré
 Les CSV de `data/derived/` sont identiques octet pour octet quel que soit le Python ≥ 3.9 (moyennes en
 `math.fsum`, testé en comparant le Python d'Anaconda et `/usr/bin/python3`).
 
-ClickHouse visé : auto-hébergé sur `vps-ts` (127.0.0.1 seulement), atteint par
-`ssh -N -L 18123:127.0.0.1:8123 vps-ts` et `CLICKHOUSE_HOST=http://127.0.0.1:18123`.
+ClickHouse : auto-hébergé sur `vps-ts` (conteneur `amont-clickhouse`, `infra/clickhouse/compose.yaml`,
+127.0.0.1 seulement), atteint depuis le Mac par `ssh -N -L 18123:127.0.0.1:8123 vps-ts` et
+`CLICKHOUSE_HOST=http://127.0.0.1:18123` (identifiants dans `~/.config/amont/ch.env`, jamais affichés).
+
+**Prévisions Timestral : sur `vps-ts`** (torch et timestral sont dans `~/amont/.venv` là-bas, pas sur le Mac).
+Repli 1.1 du plan, assumé : Timestral appelé en Python, résultats insérés dans ClickHouse (`run_kind = 'python'`).
+
+```
+rsync -a --delete --exclude .git --exclude __pycache__ --exclude docs ./ vps-ts:amont/app/
+ssh vps-ts sh ~/amont/app/infra/run-on-vps.sh forecast --plant golfech --as-of 2023-08-20 --model 28M
+ssh vps-ts 'AMONT_VETTED_TSV=$HOME/amont/vetted-timestral.tsv sh ~/amont/app/infra/run-on-vps.sh accept-j1 --run --vps local'
+```
+
+`infra/run-on-vps.sh` charge `~/.config/amont/clickhouse.env` du serveur sans l'afficher, vise
+`http://127.0.0.1:8123` et tourne en `nice -n 10`. Le registre vet-repo étant sur le Mac, on copie sur le serveur
+ses seules lignes `mistralai/timestral` (`vetted-timestral.tsv`) pour que `accept-j1` puisse le lire.
 
 ## Données et licences
 
@@ -57,14 +71,15 @@ que par un autre commit complet (40 hex), jamais par une branche. Licence Modifi
 
 ## Limites (J1)
 
-- `vet-repo mistralai/timestral@a534bdb` a rendu **DO_NOT_INSTALL** : timestral, torch et l'image ClickHouse ne
-  sont pas installés. `amont forecast` refuse proprement (code 4 sans ClickHouse, puis code 3 sans timestral) au
-  lieu d'inventer une prévision. Pour débloquer : Bruno relit les constats puis lance
-  `vet-approve mistralai/timestral a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff "<justification>"`.
-- Aucun ClickHouse ne tourne encore (`vps-ts` : pas d'accès au démon Docker pour l'utilisateur, aucun écouteur
-  8123/9000). Les données chargées sont dans `data/derived/`.
+- **État à 14:50 : ACCEPTATION J1 : OUI** (code 0), lancée sur `vps-ts` avec le vrai ClickHouse et le vrai
+  Timestral-28M : river_temp_daily 122 jours d'été en 2022 et en 2023, weather_forecast 862 jours pour chaque
+  lead_days 1 à 7, provenance 2 lignes avec licence, `amont_p_exceed` SQL = Python (q50 = 28 → 0,5), forecasts
+  +10 puis +10 lignes du jour (28M), 8123 sur 127.0.0.1 seulement. pytest sur le Mac contre ce ClickHouse :
+  60 réussis, 0 ignoré.
+- timestral et torch sont installés sur `vps-ts` (`~/amont/.venv`) par le noyau, avec l'accord de Bruno
+  (`vet-approve` sur a534bdb) ; rien n'est installé sur le Mac. `safetensors` n'y est pas : timestral ne peut pas
+  tourner sur le Mac sans un nouveau vet-repo.
+- Le conteneur en service a été tiré par le tag `26.8` (version 26.8.55.16, poussée la veille) avant l'épinglage :
+  le compose épingle désormais `26.8.41.14@sha256:4fcc05a5…` et publie aussi 9000 sur 127.0.0.1 ; il faut le
+  relancer (sudo, sur `vps-ts`) pour que l'image en service soit celle épinglée.
 - Langfuse et Mistral : pas de clés au J1 ; le traçage est un no-op déclaré.
-- `bin/amont accept-j1 --run` vérifie tous les critères du J1 et dit, pour chaque blocage, l'action humaine qui le
-  lève. État à 14:25 : **ACCEPTATION J1 : NON**, code 4 (timestral `blocked` dans le registre vet-repo, module
-  absent, `CLICKHOUSE_HOST` non défini, aucun écouteur 8123/9000 sur `vps-ts`). Dès que Bruno a débloqué, la même
-  commande enchaîne init-db, load, deux prévisions, et vérifie en SQL (10 puis 20 lignes `forecasts`).

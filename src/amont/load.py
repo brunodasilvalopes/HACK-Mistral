@@ -103,10 +103,15 @@ def load(plant, refresh=False, db=True):
         ch.insert_rows("amont.plants", [dict(p, threshold_reg_c=_num(p["threshold_reg_c"]),
                                               threshold_proxy_c=_num(p["threshold_proxy_c"]),
                                               lat=float(p["lat"]), lon=float(p["lon"]))])
-        ch.insert_rows("amont.outages", read_outages())
+        # outages est un MergeTree simple : rechargement = effacer la centrale puis réinsérer (pas de doublons).
+        ch.query("DELETE FROM amont.outages WHERE plant = '%s'" % plant.replace("'", ""))
+        ch.insert_rows("amont.outages", [o for o in read_outages() if o.get("plant") == plant])
         ch.insert_rows("amont.river_temp_daily", _clean(river))
         ch.insert_rows("amont.weather_forecast", _clean(weather))
         ch.insert_rows("amont.provenance", prov)
+        # Tables ReplacingMergeTree : fusion forcée pour que le brut (sans FINAL) n'ait pas de doublons non plus.
+        for t in ("plants", "river_temp_daily", "weather_forecast", "provenance"):
+            ch.query("OPTIMIZE TABLE amont.%s FINAL" % t)
         out["clickhouse"] = "chargé"
         out["clickhouse_loaded"] = True
     else:

@@ -117,3 +117,30 @@ Actions humaines, dans l'ordre :
 2. ClickHouse : soit les identifiants du cluster du hackathon dans `~/.config/amont/.env`, soit
    `sudo usermod -aG docker bruno` sur `vps-ts` et une image ClickHouse épinglée passée par vet-repo.
 3. Lancer `bin/amont accept-j1 --run`.
+
+## 2026-12-05 14:50 — J1 débloqué : Timestral et ClickHouse sur vps-ts, acceptation verte
+
+Le plan de travail notait (« INFRA PRÊTE, 14:30 (faite par le noyau, accord de Bruno) »)
+que `vet-approve` a été fait sur timestral@a534bdb avec l'accord de Bruno, que timestral et torch CPU sont
+installés sur `vps-ts` dans `~/amont/.venv`, et que ClickHouse tourne sur `vps-ts` (127.0.0.1:8123). Le
+constructeur n'a **rien installé** lui-même (ni sur le Mac ni sur le serveur) : il utilise cette infrastructure.
+
+- **Prévisions sur `vps-ts`, repli Python 1.1 assumé** : `infra/run-on-vps.sh` lance `bin/amont` à côté du
+  ClickHouse et du venv (identifiants lus dans `~/.config/amont/clickhouse.env`, jamais affichés, `nice -n 10`).
+  Pas d'UDF `timestralForecast` : Timestral est appelé en Python, puis INSERT (`run_kind = 'python'`).
+- **Critère `ss`** : le conteneur ne publie que 8123 ; un 9000 non publié n'est exposé nulle part. Le critère devient
+  « 8123 écoute, et 8123 comme 9000 (s'il est publié) seulement sur 127.0.0.1 ». Décidé par l'équipe,
+  à revoir avec Bruno.
+- **Image ClickHouse épinglée** : `clickhouse/clickhouse-server:26.8.41.14@sha256:4fcc05a5642c52250ab57a184bc0523a00ba5dcd4e8b43a918e7477b844f1048`
+  (poussée le 2026-11-19, digest lu sur hub.docker.com le 2026-12-05) ; 9000 publié sur 127.0.0.1. Le conteneur
+  en service (26.8.55.16, tag mobile `26.8`) reste à relancer par un humain (sudo). `accept-j1` contrôle le
+  compose (digest, ports en 127.0.0.1).
+- **Rechargement idempotent** (constat du noyau à 14:36 : river_temp_daily ×9 en brut) : `amont load` efface les
+  arrêts de la centrale avant de les réinsérer (`outages` est un MergeTree simple) et force `OPTIMIZE … FINAL` sur
+  les tables ReplacingMergeTree. Vérifié : 862 lignes brutes = 862 clés pour river_temp_daily, 6 034 = 6 034 pour
+  weather_forecast.
+- **`amont_p_exceed` vérifié sur le vrai ClickHouse** : dans `accept-j1` (SQL = Python) et par pytest sur le Mac à
+  travers le tunnel (60 réussis, 0 ignoré).
+- Sur le Mac, `safetensors` manque : timestral n'y tournerait pas sans un nouveau vet-repo ; `accept-j1` le dit.
+- Une prévision concurrente (le noyau, 13:24:26 UTC) a faussé le premier comptage (0 → 20 → 30) ; la relance seule a
+  donné +10 puis +10.

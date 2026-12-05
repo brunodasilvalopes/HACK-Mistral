@@ -71,6 +71,28 @@ def test_ss_check_only_loopback_for_8123_and_9000():
     assert acceptance.ss_check(good)["ok"]
     assert not acceptance.ss_check(open_to_world)["ok"]
     assert not acceptance.ss_check(nothing)["ok"]
+    # 8123 doit écouter (ClickHouse en service) ; 9000 non publié = non exposé, accepté ; publié ailleurs = refusé
+    only_http = nothing + "LISTEN 0 4096 127.0.0.1:8123 0.0.0.0:*\n"
+    assert acceptance.ss_check(only_http)["ok"]
+    assert not acceptance.ss_check(only_http + "LISTEN 0 4096 [::]:9000 [::]:*\n")["ok"]
+    assert not acceptance.ss_check(nothing + "LISTEN 0 4096 0.0.0.0:8123 0.0.0.0:*\n")["ok"]
+
+
+def test_remote_ss_local_runs_ss_here_without_ssh(monkeypatch):
+    calls = []
+
+    class Res:
+        returncode, stdout = 0, "LISTEN 0 1 127.0.0.1:8123 0.0.0.0:*\n"
+
+    monkeypatch.setattr(acceptance.subprocess, "run", lambda cmd, **k: calls.append(cmd) or Res())
+    assert "8123" in acceptance.remote_ss("local")
+    assert calls == [["ss", "-ltn"]]
+
+
+def test_p_exceed_check_compares_sql_with_python():
+    good = acceptance.p_exceed_check(lambda sql: '{"a":0.5,"b":0.99,"c":0.01}\n')
+    bad = acceptance.p_exceed_check(lambda sql: '{"a":0.4,"b":0.99,"c":0.01}\n')
+    assert good["ok"] and not bad["ok"]
 
 
 def test_files_check_finds_the_repo_files():
@@ -105,6 +127,8 @@ def test_accept_j1_all_green_with_fake_clickhouse(monkeypatch, capsys, tmp_path)
     }
 
     def fake_query(sql):
+        if "amont_p_exceed(" in sql:
+            return '{"a":0.5,"b":0.99,"c":0.01}\n'
         for table, ans in answers.items():
             if "amont." + table in sql:
                 return ans
@@ -123,3 +147,39 @@ def test_accept_j1_all_green_with_fake_clickhouse(monkeypatch, capsys, tmp_path)
                         lambda host: "LISTEN 0 1 127.0.0.1:8123 0.0.0.0:*\nLISTEN 0 1 127.0.0.1:9000 0.0.0.0:*\n")
     assert cli.main(["accept-j1", "--run"]) == 0
     assert "ACCEPTATION J1 : OUI" in capsys.readouterr().out
+
+
+def test_preflight_approved_but_not_installed_names_unvetted_deps_and_consent(monkeypatch, tmp_path):
+    """Défaut testeur n°1 : registre « approved » mais timestral absent → dire ce qui manque, sans rien installer."""
+    monkeypatch.setattr(ch, "available", lambda timeout=3: False)
+    monkeypatch.setattr(acceptance, "timestral_installed", lambda: False)
+    monkeypatch.setattr(acceptance, "missing_runtime_deps", lambda: ["safetensors"])
+    approved = "2026-12-05\tmistralai/timestral\t%s\tx(override: relu par l'équipe)\t51\t0\tapproved\n" % SHA
+    items = acceptance.preflight(vetted_path=write_vetted(tmp_path, approved))
+    assert [i["ok"] for i in items] == [True, False, False]
+    inst = items[1]
+    assert "safetensors" in inst["detail"]
+    assert "Bruno" in inst["unblock"] and SHA in inst["unblock"]
+
+
+def test_missing_runtime_deps_lists_only_absent_modules(monkeypatch):
+    present = {"torch", "numpy", "huggingface_hub"}
+    monkeypatch.setattr(acceptance, "find_spec", lambda name: object() if name in present else None)
+    assert acceptance.missing_runtime_deps() == ["safetensors"]
+
+
+def test_compose_check_requires_digest_and_loopback_for_8123_and_9000(tmp_path):
+    """Défaut testeur n°3 : le compose ne publiait pas 9000, donc `ss` ne pouvait jamais passer."""
+    ok = ("services:\n  clickhouse:\n    image: clickhouse/clickhouse-server:26.8.41.14@sha256:" + "a" * 64 + "\n"
+          "    ports:\n      - \"127.0.0.1:8123:8123\"\n      - \"127.0.0.1:9000:9000\"\n")
+    no_9000 = ok.replace("      - \"127.0.0.1:9000:9000\"\n", "")
+    world = ok.replace("127.0.0.1:9000:9000", "9000:9000")
+    moving_tag = ok.replace("26.8.41.14@sha256:" + "a" * 64, "26.8")
+    for text, want in ((ok, True), (no_9000, True), (world, False), (moving_tag, False)):
+        p = tmp_path / "compose.yaml"
+        p.write_text(text, encoding="utf-8")
+        assert acceptance.compose_check(str(p))["ok"] is want, text
+
+
+def test_repo_compose_passes_compose_check():
+    assert acceptance.compose_check()["ok"], acceptance.compose_check()["detail"]

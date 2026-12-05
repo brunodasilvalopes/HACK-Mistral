@@ -147,8 +147,8 @@ def cmd_accept_j1(args):
     else:
         c = acceptance.ss_check(ss_text)
         results.append(("OK" if c["ok"] else "ÉCHEC", c))
-    c = acceptance.files_check()
-    results.append(("OK" if c["ok"] else "ÉCHEC", c))
+    for c in (acceptance.compose_check(), acceptance.files_check()):
+        results.append(("OK" if c["ok"] else "ÉCHEC", c))
     for tag, i in results:
         print("%-7s %s : %s" % (tag, i["item"], i["detail"]))
         if i.get("unblock"):

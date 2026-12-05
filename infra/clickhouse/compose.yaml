@@ -1,0 +1,24 @@
+# ClickHouse pour Amont sur vps-ts. Publié sur 127.0.0.1 seulement (Docker contourne ufw).
+# Mot de passe lu dans ~/.config/amont/clickhouse.env (chmod 600, jamais dans le dépôt).
+# Arrêt : docker compose stop (jamais pkill).
+services:
+  clickhouse:
+    # 26.8.41.14 poussée le 2026-11-19 (plus de deux semaines) ; digest lu sur hub.docker.com le 2026-12-05.
+    # Image tierce : vet-repo + accord de Bruno avant tout `docker compose pull`.
+    image: clickhouse/clickhouse-server:26.8.41.14@sha256:4fcc05a5642c52250ab57a184bc0523a00ba5dcd4e8b43a918e7477b844f1048
+    container_name: amont-clickhouse
+    restart: unless-stopped
+    env_file: ${HOME}/.config/amont/clickhouse.env
+    environment:
+      CLICKHOUSE_DB: amont
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - amont-ch-data:/var/lib/clickhouse
+    mem_limit: 10g
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+volumes:
+  amont-ch-data:
