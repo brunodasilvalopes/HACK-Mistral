@@ -1,5 +1,55 @@
 # Amont
 
+**Le problème.** L'été, quand un fleuve dépasse le seuil thermique d'une centrale nucléaire (28 °C à Golfech),
+la centrale doit baisser ou couper sa production, et le prix de l'électricité monte. Un data center acheté en
+partie au prix du marché paie ce pic sans l'avoir vu venir.
+
+**L'idée.** Amont prévoit à 10 jours la température du fleuve et la probabilité de dépasser le seuil, traduit ce
+risque en prix et en euros pour le site du client, et prépare trois actions (bloquer le prix chez le fournisseur,
+décaler les calculs, proposer un effacement). **Rien ne part sans validation humaine** : `amont approve` est la
+seule écriture dans `amont.approvals`, et les messages du dashboard partent dans une sandbox.
+
+## Architecture
+
+| Brique | Rôle |
+|---|---|
+| **Timestral-28M** (Mistral) | toutes les prévisions de température (q10…q90, 10 jours), sur `vps-ts` |
+| **Mistral Large 4** | agents orchestrateur et rédacteur ; données, prévision et critique sont du code (ordre imposé) |
+| **ClickHouse** | mesures Hub'Eau, météo GFS, prévisions (`amont.forecasts` avec `created_at` et `model_size`), backtest, runs, approbations |
+| **Langfuse** | traces OpenTelemetry de chaque analyse (durée, coût par run) et scores `brier_h1…h7` |
+| **Dashboard** (`web/`, Next.js) | connexion, profil du site, prix prévu jour par jour, agents en direct, plan à valider puis envoyer (sandbox), preuves |
+| **API** (`src/amont/server.py`) | `bin/amont serve` : `POST /run` (les 5 agents), `/decision` (approve), `/outbox` (sandbox) |
+
+## Lancer le projet
+
+```
+# back-end (Python ≥ 3.9, bibliothèque standard) ; secrets dans ~/.config/amont/.env (voir .env.example)
+AMONT_PYTHON=/opt/anaconda3/bin/python3 bin/amont serve --port 8000     # API du dashboard
+ssh -N -L 18123:127.0.0.1:8123 vps-ts                                    # ClickHouse réel (sinon mode fixture déclaré)
+
+# front
+cd web && npm install
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local           # sans ce fichier : données simulées, déclarées à l'écran
+npm run dev                                                              # http://localhost:3000
+```
+
+Démo (≈ 2 min) : date du 8 juillet → **Analyser** → onglet *Agents en direct* (plan de l'orchestrateur, SQL,
+prévision Timestral, critique, rédacteur, trace Langfuse avec durée et coût) → décision chiffrée (risque, coût sans
+rien faire, avec le plan, économie et fourchette) → **Valider le plan** → *Messages prêts* → **Envoyer** (sandbox).
+
+## Ce qui a été codé aujourd'hui (5 déc. 2026)
+
+Tout le dépôt a été écrit pendant le hackathon : chargeurs Hub'Eau et Open-Meteo, schéma et vues ClickHouse,
+intégration Timestral, backtest, cinq agents, traçage Langfuse, validation humaine (détail ci-dessous), **le
+dashboard `web/`** et **l'API `bin/amont serve`**. Seul le code de Timestral (Mistral, Apache-2.0) est tiers.
+
+**Ce qui est mesuré, ce qui est simulé.** Le backtest (onglet *Preuves*) reprend les vrais résultats du run
+`bt-aad4adbc9fac` : étés 2022–2023, 244 émissions par échéance, contexte strictement antérieur à chaque émission
+(données non vues). Sans `NEXT_PUBLIC_API_URL`, le dashboard tourne sur des données **simulées** (affiché « Données
+simulées ») ; les montants en euros sont toujours un **scénario** calculé sur l'exposition saisie.
+
+---
+
 Prévoir, quelques jours à l'avance, la probabilité que le fleuve dépasse le seuil thermique d'une centrale
 nucléaire, avec **Timestral** (Mistral) appelé depuis **ClickHouse**, des agents Mistral tracés dans **Langfuse**, et
 une validation humaine obligatoire avant toute action.

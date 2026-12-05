@@ -27,7 +27,7 @@ export default function Dashboard() {
   const router = useRouter();
   const [client, setClient] = useState<Client | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [date, setDate] = useState("2026-07-08");
+  const [date, setDate] = useState(isLive() ? "2023-07-08" : "2026-07-08");
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("price");
@@ -137,11 +137,20 @@ export default function Dashboard() {
       { t: ts(), who: "langfuse", text: `trace envoyée · ${String(top.latency_s).replace(".", ",")} s · ${top.cost_eur.toFixed(3).replace(".", ",")} € · ${top.agents.map((a) => name(a.name)).length} spans` },
     ];
   };
-  const analyse = () => {
+  const analyse = async () => {
     if (analysing) return;
     timers.current.forEach(clearTimeout); timers.current = [];
     setView("agents"); setAnalysing(true); setStep(0); setLogs([]);
-    const lines = agentLines();
+    let lines = agentLines();
+    if (isLive()) {
+      try {
+        const r = await getRun(date, client);
+        setRun(r);
+        const s = [...r.sites].sort((a, b) => b.event.p_shutdown - a.event.p_shutdown)[0];
+        lines = [...s.agents.map((a) => ({ t: "", who: a.name.toLowerCase(), text: a.message, ok: a.status === "ok" })),
+          { t: "", who: "langfuse", text: `trace ${s.langfuse_url ? "envoyée à Langfuse" : "no-op (clés Langfuse absentes)"} · ${String(s.latency_s).replace(".", ",")} s · ${s.cost_eur.toFixed(4).replace(".", ",")} € · ${s.sources}` }];
+      } catch (e) { setError(String(e)); setAnalysing(false); return; }
+    }
     lines.forEach((l, i) => timers.current.push(setTimeout(() => { setLogs((p) => [...p, { ...l, t: new Date().toLocaleTimeString("fr-FR") }]); setStep(i + 1); }, 700 * (i + 1))));
     timers.current.push(setTimeout(() => { setAnalysing(false); setLastRun(now()); setToast(calm ? "Analyse terminée · pas de hausse prévue" : `Analyse terminée · ${pct(top.event.p_shutdown)} de risque sur ${top.site}`); }, 700 * (lines.length + 1)));
   };
@@ -153,7 +162,7 @@ export default function Dashboard() {
     { group: "Compte", items: [{ label: "Mon site", icon: "building", go: () => router.push("/onboarding") }] },
   ];
   const TITLES: Record<View, string> = { price: "Prix de l'énergie", agents: "Agents en direct", plan: "Plan d'action", proof: "Preuves", history: "Historique" };
-  const trace = <a href={top.langfuse_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline" style={{ color: C.brand }}>Trace Langfuse ↗</a>;
+  const trace = top.langfuse_url ? <a href={top.langfuse_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline" style={{ color: C.brand }}>Trace Langfuse ↗</a> : <span>trace Langfuse no-op (clés absentes)</span>;
 
   return (
     <div className="min-h-screen flex" style={{ background: C.bg, color: C.ink }}>

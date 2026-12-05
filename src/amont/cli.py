@@ -273,6 +273,12 @@ def cmd_approve(args):
     return 0
 
 
+def cmd_serve(args):
+    from amont import server
+    server.serve(port=args.port, host=args.host)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="amont")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -312,6 +318,10 @@ def main(argv=None):
     p.add_argument("--no-llm", action="store_true", help="pas d'appel Mistral (gabarits)")
     p.add_argument("--dump-trace", help="écrire le lot d'ingestion Langfuse (déjà masqué) dans ce fichier JSON")
     p.set_defaults(func=cmd_ask)
+    p = sub.add_parser("serve", help="API HTTP du dashboard (POST /run, /decision, /outbox)")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--host", default="127.0.0.1")
+    p.set_defaults(func=cmd_serve)
     p = sub.add_parser("approve", help="décision humaine : seule écriture dans amont.approvals")
     p.add_argument("run_id")
     p.add_argument("--by", required=True)
