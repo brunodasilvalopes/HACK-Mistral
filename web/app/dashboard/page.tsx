@@ -244,17 +244,22 @@ export default function Dashboard() {
                     : decided?.action === "refusé" ? { tag: "Risque non couvert", col: "#D99A1E", title: "Vous avez choisi de ne rien faire", sub: `Surcoût attendu +${eur(top.cost.without)} · ${decided.reason}`, cta: { l: "Revoir le plan", go: () => setView("plan") } }
                     : { tag: "Alerte · action recommandée", col: C.alert, title: `Le prix monte dans ${peakIdx + 1} jour${peakIdx ? "s" : ""} : ${peak.price} €/MWh au lieu de ${client.contract_price} €`, sub: `${top.site} risque de s'arrêter ${frDateLong(top.event.date)} (${pct(top.event.p_shutdown)}). Sans action : +${eur(top.cost.without)}.`, cta: { l: "Voir le plan d'action", go: () => setView("plan") } };
                   return (
-                    <section className="rise mb-6 border-t-2 pt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3" style={{ borderColor: st.col }}>
-                      <div className="min-w-[280px] flex-1">
-                        <p className="text-[11.5px] tracking-[.12em] uppercase font-medium" style={{ color: st.col }}>{st.tag}</p>
-                        <p className="text-[20px] font-semibold tracking-[-0.02em] mt-1">{st.title}</p>
-                        <p className="text-[13.5px] mt-1" style={{ color: C.ink2 }}>{st.sub}</p>
+                    <section className="rise mb-4 rounded-[10px] border overflow-hidden" style={{ borderColor: C.line }}>
+                      <div className="px-5 py-3.5 flex items-center justify-between gap-3 border-b" style={{ background: C.soft, borderColor: C.line }}>
+                        <span className="text-[14px] font-medium flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: st.col }} />{st.tag}</span>
+                        <span className="text-[12.5px]" style={{ color: C.muted }}>{client.name}</span>
                       </div>
-                      {st.cta && (
-                        <button onClick={st.cta.go} className="h-10 px-4 rounded-[8px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:bg-[#3A3935] transition-colors" style={{ background: C.ink }}>
-                          {st.cta.l}<Icon name="arrowright" size={14} />
-                        </button>
-                      )}
+                      <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                        <div className="min-w-[280px] flex-1">
+                          <p className="text-[16px] font-semibold tracking-[-0.01em]">{st.title}</p>
+                          <p className="text-[13.5px] mt-0.5" style={{ color: C.ink2 }}>{st.sub}</p>
+                        </div>
+                        {st.cta && (
+                          <button onClick={st.cta.go} className="h-10 px-4 rounded-[8px] text-white text-[13.5px] font-medium inline-flex items-center gap-2 hover:bg-[#3A3935] transition-colors" style={{ background: C.ink }}>
+                            {st.cta.l}<Icon name="arrowright" size={14} />
+                          </button>
+                        )}
+                      </div>
                     </section>
                   );
                 })()}
@@ -299,34 +304,33 @@ export default function Dashboard() {
                     action={{ label: "Voir les agents", onClick: analyse }} />
                 </section>
 
-                {/* prix jour par jour : ligne continue, jours chers en rouge */}
-                <section className="rise mt-8" style={{ animationDelay: "240ms" }}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-                    <h2 className="text-[16px] font-semibold tracking-[-0.01em]">Prix des {nDays} prochains jours</h2>
-                    <span className="text-[12.5px] flex items-center gap-3" style={{ color: C.muted }}>
-                      <span className="flex items-center gap-1.5"><span className="w-3 h-[2px]" style={{ background: C.alert }} />à éviter</span>€/MWh · contrat {client.contract_price} €
-                    </span>
+                {/* prix jour par jour : même carte que « Centrale surveillée » */}
+                <section className="rise mt-4 rounded-[10px] border overflow-hidden" style={{ borderColor: C.line, animationDelay: "240ms" }}>
+                  <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b" style={{ background: C.soft, borderColor: C.line }}>
+                    <span className="text-[14px] font-medium">Prix des {nDays} prochains jours</span>
+                    <span className="text-[12.5px]" style={{ color: C.muted }}>€/MWh · contrat {client.contract_price} €</span>
                   </div>
-                  <div className="overflow-x-auto rounded-[10px] border" style={{ borderColor: C.line }}>
+                  <div className="overflow-x-auto">
                     <div className="grid min-w-[620px]" style={{ gridTemplateColumns: `repeat(${nDays}, minmax(0, 1fr))` }}>
                       {priceDays.map((d, i) => {
                         const on = i === day, bad = d.lvl === 2;
                         return (
                           <button key={d.date} onClick={() => setSel(i)} aria-pressed={on}
-                            className="relative px-3 pt-4 pb-3 flex flex-col gap-1 text-left border-l first:border-l-0 transition-colors hover:bg-[#FAF9F6]"
+                            className="px-4 py-3.5 flex flex-col gap-1 text-left border-l first:border-l-0 transition-colors hover:bg-[#FAF9F6]"
                             style={{ borderColor: C.line, background: on ? C.soft : "#fff" }}>
-                            <span className="absolute inset-x-0 top-0 h-[2px]" style={{ background: bad ? C.alert : d.lvl === 1 ? "#D9D4C9" : "transparent" }} />
-                            <span className="text-[12px]" style={{ color: on ? C.ink : C.muted, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {dm(d.date)}</span>
-                            <span className="text-[18px] font-semibold tracking-[-0.02em] tabular">{d.price} €</span>
-                            <span className="text-[11px] whitespace-nowrap font-medium" style={{ color: bad ? C.ink : C.muted }}>{bad ? "À éviter" : d.lvl === 1 ? "Élevé" : "Normal"}</span>
+                            <span className="text-[12.5px]" style={{ color: C.ink2, fontWeight: on ? 600 : 400 }}>{shortDay(d.date)} {dm(d.date)}</span>
+                            <span className="text-[16px] font-semibold tabular">{d.price} €</span>
+                            <span className="text-[12px] flex items-center gap-1.5 whitespace-nowrap" style={{ color: bad ? C.ink : C.muted }}>
+                              {bad && <span className="size-1.5 rounded-full shrink-0" style={{ background: C.alert }} />}{bad ? "À éviter" : d.lvl === 1 ? "Élevé" : "Normal"}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                  <p className="text-[13px] mt-3" style={{ color: C.ink2 }}>
-                    <b>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
-                  </p>
+                  <div className="px-5 py-3 border-t text-[13px]" style={{ borderColor: C.line, color: C.ink2 }}>
+                    <b style={{ color: C.ink }}>{shortDay(pd.date)} {dm(pd.date)}</b> : {pd.price} €/MWh ({pd.price >= client.contract_price ? "+" : ""}{pd.price - client.contract_price} € par rapport à votre contrat) · centrale la plus à risque : {pd.driver.site} ({pct(pd.maxP)})
+                  </div>
                 </section>
               </>
             )}
@@ -519,10 +523,12 @@ export default function Dashboard() {
       )}
 
       {toast && (
-        <div className="slidein fixed bottom-6 right-6 z-50 max-w-[min(420px,calc(100vw-32px))] text-white rounded-[12px] pl-4 pr-2 py-2.5 flex items-center gap-3 shadow-pop" style={{ background: C.ink }} role="status">
-          <span className="size-2 rounded-full shrink-0" style={{ background: C.lime }} />
-          <span className="text-[13.5px] leading-snug">{toast}</span>
-          <button onClick={() => setToast(null)} aria-label="Fermer" className="size-7 rounded-[6px] grid place-items-center hover:bg-white/10 shrink-0"><Icon name="x" size={13} /></button>
+        <div className="slidein fixed bottom-6 right-6 z-50 w-[min(380px,calc(100vw-32px))] bg-white rounded-[10px] border shadow-pop overflow-hidden" style={{ borderColor: C.line }} role="status">
+          <div className="px-4 py-2.5 flex items-center justify-between border-b" style={{ background: C.soft, borderColor: C.line }}>
+            <span className="text-[12.5px] font-medium">Notification</span>
+            <button onClick={() => setToast(null)} aria-label="Fermer" className="size-6 rounded-[6px] grid place-items-center hover:bg-black/[.05]"><Icon name="x" size={12} /></button>
+          </div>
+          <p className="px-4 py-3 text-[13.5px] leading-snug" style={{ color: C.ink }}>{toast}</p>
         </div>
       )}
     </div>
