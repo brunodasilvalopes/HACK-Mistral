@@ -10,8 +10,8 @@ import { initials, loadClient, loadSession, signOut, type Session } from "@/lib/
 /* ---------- palette ---------- */
 const C = {
   bg: "#F7F7F5", soft: "#F5F5F3", line: "#E8E8E5", ink: "#111111", ink2: "#444444", muted: "#8A8A86",
-  brand: "#111111", brandSoft: "#F1F1EF", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
-  ok: "#111111", okSoft: "#F1F1EF", neg: "#111111",
+  brand: "#111111", brandSoft: "#C6F25B", sun: "#111111", sunSoft: "#F1F1EF", heat: "#111111", heatSoft: "#EDEDEA",
+  ok: "#111111", okSoft: "#C6F25B", neg: "#111111", lime: "#C6F25B",
 };
 const DEST: Record<Action["to"], string> = { fournisseur: "Fournisseur", infra: "Équipe infra", agregateur: "Agrégateur" };
 const DATA_SQL = "SELECT toString(day) AS obs_day, round(temp_mean_c, 2) AS obs_c FROM amont.river_temp_daily FINAL WHERE plant = {plant:String} AND day < {as_of:Date} ORDER BY day DESC LIMIT 7";
@@ -219,9 +219,7 @@ export default function Dashboard() {
                 <p className="text-[13.5px] mt-1" style={{ color: C.muted }}>{client.name} · {client.mw} MW · {exposed} MW achetés au prix du marché</p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="h-10 px-3.5 rounded-[10px] border flex items-center gap-2 text-[13px]" style={{ borderColor: C.line }}>
-                  <span className="size-2 rounded-full" style={{ background: isLive() ? C.ok : C.sun }} />{isLive() ? "Back-end connecté" : "Données simulées"}
-                </span>
+                
                 <label className="h-10 pl-3.5 pr-2 rounded-[10px] border flex items-center gap-2 text-[13px]" style={{ borderColor: C.line }}>
                   <span style={{ color: C.muted }}>Date</span>
                   <input type="date" value={date} min="2022-06-01" max="2026-09-20" aria-label="Date d'analyse"
@@ -257,7 +255,7 @@ export default function Dashboard() {
                     <div className="rounded-[14px] bg-white border p-5 flex flex-col gap-3" style={{ borderColor: C.line }}>
                       <div><p className="text-[13px]" style={{ color: C.muted }}>Si vous ne faites rien</p><p className="text-[30px] font-semibold tracking-[-0.03em] tabular leading-tight">+{eur(top.cost.without)}</p></div>
                       <div className="flex items-center justify-between text-[13.5px]"><span style={{ color: C.ink2 }}>Avec le plan</span><span className="tabular font-medium">+{eur(top.cost.with)}</span></div>
-                      <button onClick={() => setView("plan")} className="h-10 rounded-[10px] text-white text-[13.5px] font-medium inline-flex items-center justify-center gap-2 hover:brightness-110 transition-all" style={{ background: C.brand }}>
+                      <button onClick={() => setView("plan")} className="h-10 rounded-[10px] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 hover:brightness-95 transition-all" style={{ background: C.lime, color: C.ink }}>
                         Économiser {eur(top.cost.savings)}<Icon name="arrowright" size={14} />
                       </button>
                     </div>
@@ -340,7 +338,7 @@ export default function Dashboard() {
                       const done = step > i, active = analysing && step === i;
                       return (
                         <div key={n} className="px-5 py-3.5 flex items-center gap-3 border-b last:border-b-0 text-[14px]" style={{ borderColor: C.line, opacity: step < 0 || done || active ? 1 : 0.4 }}>
-                          <span className="size-6 rounded-full grid place-items-center shrink-0 transition-colors" style={{ background: done ? C.brand : active ? C.sunSoft : "#EFEEEA", color: done ? "#fff" : C.ink2 }}>
+                          <span className="size-6 rounded-full grid place-items-center shrink-0 transition-colors" style={{ background: done ? C.lime : active ? C.sunSoft : "#EFEEEA", color: C.ink }}>
                             {done ? <Icon name="check" size={12} stroke={2.6} /> : active ? <Icon name="refresh" size={11} className="spin" /> : <span className="text-[11px]">{i + 1}</span>}
                           </span>
                           <span className="flex-1">{n}</span>
@@ -351,7 +349,7 @@ export default function Dashboard() {
                   </div>
                   <div className="rounded-[14px] overflow-hidden flex flex-col min-h-[360px]" style={{ background: "#141413" }}>
                     <div className="px-5 py-3.5 flex items-center justify-between text-[13px] border-b border-white/10 text-white/80">
-                      <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: analysing ? C.sun : logs.length ? C.ok : "#6B6A66" }} />{analysing ? "Analyse en cours…" : logs.length ? `Terminé · ${lastRun}` : "En attente"}</span>
+                      <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: analysing ? "#FFFFFF" : logs.length ? C.lime : "#6B6A66" }} />{analysing ? "Analyse en cours…" : logs.length ? `Terminé · ${lastRun}` : "En attente"}</span>
                       <span className="font-mono text-[12px] text-white/45">bin/amont ask --as-of {date}</span>
                     </div>
                     <div className="flex-1 p-5 font-mono text-[12.5px] leading-relaxed flex flex-col gap-2.5 overflow-y-auto">
@@ -418,7 +416,7 @@ export default function Dashboard() {
                                 </span>
                                 <button onClick={() => setOpenMsg(i)} className="h-9 px-3 rounded-[8px] border text-[13px] hover:bg-black/[.02]" style={{ borderColor: C.line }}>{validated && !sent ? "Modifier" : "Lire"}</button>
                                 {validated && (sent
-                                  ? <span className="text-[13px] w-[128px] text-right" style={{ color: C.ok }}>Envoyé · sandbox</span>
+                                  ? <span className="text-[12.5px] w-[128px] h-8 rounded-[8px] grid place-items-center font-medium" style={{ background: C.lime, color: C.ink }}>Envoyé · sandbox</span>
                                   : <button onClick={() => send(i)} className="h-9 w-[128px] rounded-[8px] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5" style={{ background: C.brand }}><Icon name="send" size={13} />Envoyer</button>)}
                               </div>
                             );
@@ -432,7 +430,7 @@ export default function Dashboard() {
                               </>
                             ) : pending > 0 ? (
                               <button onClick={sendAll} className="h-10 px-5 rounded-[10px] text-white text-[14px] font-medium inline-flex items-center gap-2" style={{ background: C.brand }}><Icon name="send" size={14} />Tout envoyer ({pending})</button>
-                            ) : <span className="text-[14px]" style={{ color: C.ok }}>Tous les messages sont partis dans la sandbox.</span>}
+                            ) : <span className="text-[14px] font-medium inline-flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: C.lime }} />Tous les messages sont partis dans la sandbox.</span>}
                           </div>
                         </>
                       )}
@@ -519,7 +517,7 @@ export default function Dashboard() {
 
       {toast && (
         <div className="slidein fixed bottom-6 right-6 z-50 max-w-[min(420px,calc(100vw-32px))] text-white rounded-[12px] pl-4 pr-2 py-2.5 flex items-center gap-3 shadow-pop" style={{ background: C.ink }} role="status">
-          <span className="size-2 rounded-full shrink-0" style={{ background: C.sun }} />
+          <span className="size-2 rounded-full shrink-0" style={{ background: C.lime }} />
           <span className="text-[13.5px] leading-snug">{toast}</span>
           <button onClick={() => setToast(null)} aria-label="Fermer" className="size-7 rounded-[6px] grid place-items-center hover:bg-white/10 shrink-0"><Icon name="x" size={13} /></button>
         </div>
